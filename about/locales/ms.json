@@ -216,5 +216,6 @@
  "The mosque screen: a large QR code beside the number of people at Fajr today": "Skrin masjid: kod QR besar di sebelah bilangan orang yang hadir Subuh hari ini",
  "The mosque admin screen with today's attendance": "Skrin admin masjid dengan kehadiran hari ini",
  "The attendance list with names ticked": "Senarai kehadiran dengan nama yang telah ditanda",
- "The sponsor form: choose who can contact you and how you would like to sponsor": "Borang penaja: pilih siapa boleh menghubungi anda dan cara anda ingin menaja"
+ "The sponsor form: choose who can contact you and how you would like to sponsor": "Borang penaja: pilih siapa boleh menghubungi anda dan cara anda ingin menaja",
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Panduan untuk jemaah</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Panduan untuk pentadbir masjid</a>"
 }

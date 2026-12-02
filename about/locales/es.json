@@ -216,5 +216,6 @@
  "The mosque screen: a large QR code beside the number of people at Fajr today": "La pantalla de la mezquita: un gran código QR junto al número de personas en el Fajr hoy",
  "The mosque admin screen with today's attendance": "La pantalla del administrador de la mezquita con la asistencia de hoy",
  "The attendance list with names ticked": "La lista de asistencia con nombres marcados",
- "The sponsor form: choose who can contact you and how you would like to sponsor": "El formulario de patrocinio: elige quién puede contactarte y cómo te gustaría patrocinar"
+ "The sponsor form: choose who can contact you and how you would like to sponsor": "El formulario de patrocinio: elige quién puede contactarte y cómo te gustaría patrocinar",
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Guía para los fieles</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guía para administradores de mezquitas</a>"
 }

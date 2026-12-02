@@ -216,5 +216,6 @@
  "The mosque screen: a large QR code beside the number of people at Fajr today": "شاشة المسجد: رمز QR كبير بجانب عدد الحاضرين في الفجر اليوم",
  "The mosque admin screen with today's attendance": "شاشة مشرف المسجد وفيها حضور اليوم",
  "The attendance list with names ticked": "قائمة الحضور وعليها علامات أمام الأسماء",
- "The sponsor form: choose who can contact you and how you would like to sponsor": "نموذج الرعاية: اختر من يمكنه التواصل معك وكيف تحب أن تكون رعايتك"
+ "The sponsor form: choose who can contact you and how you would like to sponsor": "نموذج الرعاية: اختر من يمكنه التواصل معك وكيف تحب أن تكون رعايتك",
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">دليل المصلّين</a> · <a href=\"/guides/mosque-admins-guide.pdf\">دليل مشرفي المساجد</a>"
 }

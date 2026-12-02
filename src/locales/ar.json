@@ -1066,5 +1066,9 @@
  "Your streak starts with one Fajr at the mosque.": "سلسلتك تبدأ بفجر واحد في المسجد.",
  "Your strongest month was <b>{month}</b>.": "أقوى شهورك كان <b>{month}</b>.",
  "Your year fills in with every Fajr you check in.": "يمتلئ عامك مع كل فجر تسجّل حضوره.",
- "Youth": "الناشئة"
+ "Youth": "الناشئة",
+ "Guide for worshippers": "دليل المصلّين",
+ "Guide for mosque admins": "دليل مشرفي المساجد",
+ "How check-in works, step by step (PDF, in English)": "كيف يعمل تسجيل الحضور خطوة بخطوة (PDF بالإنجليزية)",
+ "Set up and run check-in at your mosque (PDF, in English)": "إعداد تسجيل الحضور في مسجدك وتشغيله (PDF بالإنجليزية)"
 }

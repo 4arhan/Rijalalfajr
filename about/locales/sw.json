@@ -216,5 +216,6 @@
  "The mosque screen: a large QR code beside the number of people at Fajr today": "Skrini ya msikiti: msimbo mkubwa wa QR kando ya idadi ya watu waliohudhuria Alfajiri leo",
  "The mosque admin screen with today's attendance": "Skrini ya msimamizi wa msikiti yenye mahudhurio ya leo",
  "The attendance list with names ticked": "Orodha ya mahudhurio yenye majina yaliyowekewa alama",
- "The sponsor form: choose who can contact you and how you would like to sponsor": "Fomu ya mfadhili: chagua nani anaweza kuwasiliana nawe na jinsi ungependa kufadhili"
+ "The sponsor form: choose who can contact you and how you would like to sponsor": "Fomu ya mfadhili: chagua nani anaweza kuwasiliana nawe na jinsi ungependa kufadhili",
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Mwongozo kwa waumini</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Mwongozo kwa wasimamizi wa misikiti</a>"
 }

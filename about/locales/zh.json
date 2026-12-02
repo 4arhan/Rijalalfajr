@@ -216,5 +216,6 @@
  "The mosque screen: a large QR code beside the number of people at Fajr today": "清真寺屏幕：一个大大的 QR 码，旁边是今天参加晨礼的人数",
  "The mosque admin screen with today's attendance": "清真寺管理员页面，显示今日出席情况",
  "The attendance list with names ticked": "勾选了名字的点名册",
- "The sponsor form: choose who can contact you and how you would like to sponsor": "赞助表单：选择谁可以联系你，以及你想以什么方式赞助"
+ "The sponsor form: choose who can contact you and how you would like to sponsor": "赞助表单：选择谁可以联系你，以及你想以什么方式赞助",
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">礼拜者指南</a> · <a href=\"/guides/mosque-admins-guide.pdf\">清真寺管理员指南</a>"
 }

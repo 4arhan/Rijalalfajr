@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Award, ArrowRight, Check, ClipboardCheck, ClipboardList, Crown, FileUp, Flame, Gift, Globe, GraduationCap, HandHeart, Heart, HeartHandshake, MonitorSmartphone, ScanLine, Sun, Sunrise,
-  Swords, Trophy, Users, WifiOff,
-} from 'lucide-react';
+  Swords, Trophy, Users, WifiOff, FileText, } from 'lucide-react';
 import { api, GROUPS, type Group } from '../api';
 import { Field, Seg, useAction, useSession } from '../ui';
 import { groupName } from '../lib/util';
@@ -321,6 +320,10 @@ export function AuthPage() {
           ))}
         </div>
         <p className="l-more" data-reveal><a href="/about/">{t('See how it works')} <ArrowRight size={16} className="flip" /></a></p>
+        <p className="l-more l-guides" data-reveal>
+          <a href="/guides/worshippers-guide.pdf" target="_blank" rel="noopener" title={t('How check-in works, step by step (PDF, in English)')}><FileText size={16} /> {t('Guide for worshippers')}</a>
+          <a href="/guides/mosque-admins-guide.pdf" target="_blank" rel="noopener" title={t('Set up and run check-in at your mosque (PDF, in English)')}><FileText size={16} /> {t('Guide for mosque admins')}</a>
+        </p>
       </section>
 
       <section className="l-close">

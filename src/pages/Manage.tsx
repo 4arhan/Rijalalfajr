@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BarChart3, Check, ClipboardList, CalendarPlus, Download, FileUp, Gift, GraduationCap, HandHeart, HeartHandshake, ImageDown, Share2, Swords, Target, Monitor, Plus, Printer, QrCode, ScanLine, Settings2, Sunrise, Trophy, UserPlus, WifiOff, X } from 'lucide-react';
+import { BarChart3, Check, ClipboardList, CalendarPlus, Download, FileUp, Gift, GraduationCap, HandHeart, HeartHandshake, ImageDown, Share2, Swords, Target, Monitor, Plus, Printer, QrCode, ScanLine, Settings2, Sunrise, Trophy, UserPlus, WifiOff, X, FileText } from 'lucide-react';
 import { api, ApiError, GROUPS, type Group, type MosquePage as MosqueData, type Standing, type Win } from '../api';
 import { keepTick, pendingTicks, saveList, savedList, sendTicks } from '../lib/offline';
 import { CountUp, Empty, Eyebrow, Field, LinkRow, Loading, Problem, Qr, Scanner, Screen, Seg, Sheet, Skeleton, useAction, useToast } from '../ui';
@@ -105,6 +105,8 @@ export function ManagePage() {
           <span className="grow"><b>{t('Export attendance')}</b><span className="sub" style={{ display: 'block' }}>{t('A spreadsheet of the last 90 days')}</span></span>
         </button>
         <LinkRow to={`/m/${id}`} icon={<Monitor size={19} />} title={t('Public page')} sub={t('What your congregation sees')} />
+        <a className="item" href="/guides/mosque-admins-guide.pdf" target="_blank" rel="noopener"><span className="icon"><FileText size={19} /></span><span className="grow"><b>{t('Guide for mosque admins')}</b><span className="sub" style={{ display: 'block' }}>{t('Set up and run check-in at your mosque (PDF, in English)')}</span></span></a>
+        <a className="item" href="/guides/worshippers-guide.pdf" target="_blank" rel="noopener"><span className="icon"><FileText size={19} /></span><span className="grow"><b>{t('Guide for worshippers')}</b><span className="sub" style={{ display: 'block' }}>{t('How check-in works, step by step (PDF, in English)')}</span></span></a>
       </section>
 
       <section className="card tight">

@@ -1066,5 +1066,9 @@
  "Your streak starts with one Fajr at the mosque.": "आपकी स्ट्रीक मस्जिद में एक फ़ज्र से शुरू होती है।",
  "Your strongest month was <b>{month}</b>.": "आपका सबसे अच्छा महीना <b>{month}</b> रहा।",
  "Your year fills in with every Fajr you check in.": "हर फ़ज्र के चेक-इन के साथ आपका साल भरता जाता है।",
- "Youth": "नौजवान"
+ "Youth": "नौजवान",
+ "Guide for worshippers": "नमाज़ियों के लिए गाइड",
+ "Guide for mosque admins": "मस्जिद एडमिन के लिए गाइड",
+ "How check-in works, step by step (PDF, in English)": "चेक-इन कैसे काम करता है, क़दम-दर-क़दम (PDF, अंग्रेज़ी में)",
+ "Set up and run check-in at your mosque (PDF, in English)": "अपनी मस्जिद में चेक-इन शुरू करें और चलाएँ (PDF, अंग्रेज़ी में)"
 }

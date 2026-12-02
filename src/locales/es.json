@@ -1066,5 +1066,9 @@
  "Your streak starts with one Fajr at the mosque.": "Tu racha empieza con un Fajr en la mezquita.",
  "Your strongest month was <b>{month}</b>.": "Tu mejor mes fue <b>{month}</b>.",
  "Your year fills in with every Fajr you check in.": "Tu año se va llenando con cada Fajr que registras.",
- "Youth": "Jóvenes"
+ "Youth": "Jóvenes",
+ "Guide for worshippers": "Guía para los fieles",
+ "Guide for mosque admins": "Guía para administradores de mezquitas",
+ "How check-in works, step by step (PDF, in English)": "Cómo funciona el registro, paso a paso (PDF, en inglés)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Configura y gestiona el registro en tu mezquita (PDF, en inglés)"
 }

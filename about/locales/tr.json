@@ -216,5 +216,6 @@
  "The mosque screen: a large QR code beside the number of people at Fajr today": "Cami ekranı: büyük bir QR kodu ve yanında bugün sabah namazına gelenlerin sayısı",
  "The mosque admin screen with today's attendance": "Bugünkü katılımı gösteren cami yönetim ekranı",
  "The attendance list with names ticked": "İsimlerin işaretlendiği yoklama listesi",
- "The sponsor form: choose who can contact you and how you would like to sponsor": "Sponsor formu: seninle kimlerin iletişime geçebileceğini ve nasıl sponsor olmak istediğini seç"
+ "The sponsor form: choose who can contact you and how you would like to sponsor": "Sponsor formu: seninle kimlerin iletişime geçebileceğini ve nasıl sponsor olmak istediğini seç",
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Cemaat için rehber</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Cami yöneticileri için rehber</a>"
 }

@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Award, Baby, Building2, CalendarOff, CalendarRange, HandHeart, HeartHandshake, Megaphone, Send, CalendarDays, Crown, Flame, Footprints, Landmark, LogOut, MapPinned, Medal, Moon, Plus, Share2, ShieldCheck,
-  Smartphone, Sparkles, Star, Sun, Sunrise, Trash2, Trophy, Users, UsersRound,
-} from 'lucide-react';
+  Smartphone, Sparkles, Star, Sun, Sunrise, Trash2, Trophy, Users, UsersRound, FileText, } from 'lucide-react';
 import { api, GROUPS, type Group, type Stats, type Striver } from '../api';
 import { Avatar, CountUp, Eyebrow, Field, LinkRow, Problem, Screen, Sheet, Skeleton, Switch, useAction, useMe, useSession, useToast } from '../ui';
 import { addDays, plural, useLoad, groupName } from '../lib/util';
@@ -191,6 +190,8 @@ export function MePage() {
             <span className="grow"><b>{t('Add to your home screen')}</b><span className="sub" style={{ display: 'block' }}>{t('How to do it on iPhone and Android')}</span></span>
           </button>
         )}
+        <a className="item" href="/guides/worshippers-guide.pdf" target="_blank" rel="noopener"><span className="icon"><FileText size={19} /></span><span className="grow"><b>{t('Guide for worshippers')}</b><span className="sub" style={{ display: 'block' }}>{t('How check-in works, step by step (PDF, in English)')}</span></span></a>
+        <a className="item" href="/guides/mosque-admins-guide.pdf" target="_blank" rel="noopener"><span className="icon"><FileText size={19} /></span><span className="grow"><b>{t('Guide for mosque admins')}</b><span className="sub" style={{ display: 'block' }}>{t('Set up and run check-in at your mosque (PDF, in English)')}</span></span></a>
         <a className="item" href="/about/"><span className="icon">{dark ? <Moon size={19} /> : <Sun size={19} />}</span><span className="grow"><b>{t('About Rijal al-Fajr')}</b></span></a>
         <button className="item" onClick={() => { signOut(); nav('/'); }}><span className="icon"><LogOut size={19} /></span><span className="grow"><b>{t('Sign out')}</b></span></button>
         <button className="item" onClick={() => setSheet('delete')} style={{ color: 'var(--danger)' }}>

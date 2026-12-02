@@ -3343,3 +3343,7 @@ button.item:active {
   margin: 2px auto 0;
   line-height: 1.15;
 }
+
+/* Links to the PDF guides on the landing page. */
+.l-guides { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 10px; }
+.l-guides a { display: inline-flex; align-items: center; gap: 7px; }

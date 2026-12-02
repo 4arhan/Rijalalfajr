@@ -216,5 +216,6 @@
  "The mosque screen: a large QR code beside the number of people at Fajr today": "Экран мечети: крупный QR-код рядом с числом людей на фаджре сегодня",
  "The mosque admin screen with today's attendance": "Экран админа мечети с сегодняшней посещаемостью",
  "The attendance list with names ticked": "Список посещаемости с галочками у имён",
- "The sponsor form: choose who can contact you and how you would like to sponsor": "Форма спонсора: выберите, кто может с вами связаться и как вы хотели бы помочь"
+ "The sponsor form: choose who can contact you and how you would like to sponsor": "Форма спонсора: выберите, кто может с вами связаться и как вы хотели бы помочь",
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Руководство для прихожан</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Руководство для администраторов мечетей</a>"
 }

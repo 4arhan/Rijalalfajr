@@ -1473,3 +1473,6 @@ summary:focus-visible,
   background: rgba(240, 192, 102, 0.18);
   color: #f0c066;
 }
+
+/* The PDF guides, on a line of their own in the footer. */
+.foot .guides { flex-basis: 100%; }

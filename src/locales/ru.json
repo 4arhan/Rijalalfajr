@@ -1066,5 +1066,9 @@
  "Your streak starts with one Fajr at the mosque.": "Серия начинается с одного фаджра в мечети.",
  "Your strongest month was <b>{month}</b>.": "Ваш самый сильный месяц — <b>{month}</b>.",
  "Your year fills in with every Fajr you check in.": "Ваш год заполняется с каждым отмеченным фаджром.",
- "Youth": "Молодёжь"
+ "Youth": "Молодёжь",
+ "Guide for worshippers": "Руководство для прихожан",
+ "Guide for mosque admins": "Руководство для администраторов мечетей",
+ "How check-in works, step by step (PDF, in English)": "Как работает отметка, шаг за шагом (PDF, на английском)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Настройка и ведение отметок в вашей мечети (PDF, на английском)"
 }

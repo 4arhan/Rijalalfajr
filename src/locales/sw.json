@@ -1066,5 +1066,9 @@
  "Your streak starts with one Fajr at the mosque.": "Mfululizo wako huanza na Alfajiri moja msikitini.",
  "Your strongest month was <b>{month}</b>.": "Mwezi wako bora zaidi ulikuwa <b>{month}</b>.",
  "Your year fills in with every Fajr you check in.": "Mwaka wako hujazwa kwa kila Alfajiri unayoisajili.",
- "Youth": "Vijana"
+ "Youth": "Vijana",
+ "Guide for worshippers": "Mwongozo kwa waumini",
+ "Guide for mosque admins": "Mwongozo kwa wasimamizi wa misikiti",
+ "How check-in works, step by step (PDF, in English)": "Jinsi kujiandikisha kunavyofanya kazi, hatua kwa hatua (PDF, kwa Kiingereza)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Andaa na endesha kujiandikisha msikitini kwako (PDF, kwa Kiingereza)"
 }

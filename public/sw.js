@@ -1,6 +1,6 @@
 // Keeps the app shell on the phone so it opens with no signal.
 // It never stores or answers API calls: those always go to the network.
-const CACHE = 'raf-shell-v2';
+const CACHE = 'raf-shell-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.add('/')).then(() => self.skipWaiting()));
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Pages: fresh from the network when there is one, the stored shell when there is not.
-  if (req.mode === 'navigate' && !url.pathname.startsWith('/about')) {
+  if (req.mode === 'navigate' && !url.pathname.startsWith('/about') && !url.pathname.startsWith('/guides/')) {
     event.respondWith(
       fetch(req).then((res) => {
         if (res.ok) caches.open(CACHE).then((c) => c.put('/', res.clone()));

@@ -1066,5 +1066,9 @@
  "Your streak starts with one Fajr at the mosque.": "Serin, camide kılacağın bir sabah namazıyla başlar.",
  "Your strongest month was <b>{month}</b>.": "En güçlü ayın <b>{month}</b> oldu.",
  "Your year fills in with every Fajr you check in.": "Yılın, yoklama verdiğin her sabah namazıyla dolar.",
- "Youth": "Gençler"
+ "Youth": "Gençler",
+ "Guide for worshippers": "Cemaat için rehber",
+ "Guide for mosque admins": "Cami yöneticileri için rehber",
+ "How check-in works, step by step (PDF, in English)": "Yoklama adım adım nasıl işler (PDF, İngilizce)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Caminizde yoklamayı kurun ve yürütün (PDF, İngilizce)"
 }
