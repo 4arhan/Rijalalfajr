@@ -194,6 +194,7 @@ export function AuthPage() {
         <header className="l-bar">
           <a className="l-brand" href="/about/"><img src="/icon.svg" alt="" width="34" height="34" /> Rijal al-Fajr</a>
           <a className="l-link" href="/about/">{t('How it works')}</a>
+          <a className="l-link" href="#guides">{t('Guides')}</a>
           <LanguagePicker />
         </header>
         <div className="l-grid">
@@ -308,6 +309,28 @@ export function AuthPage() {
         </div>
       </section>
 
+      <section className="l-section" id="guides">
+        <p className="l-kicker" data-reveal>{t('Guides')}</p>
+        <h2 data-reveal>{t('New here? Start with a guide.')}</h2>
+        <p className="l-sub" data-reveal>{t('Two short guides with a picture of every step. Free to read, print and share.')}</p>
+        <div className="l-guide-grid">
+          {([
+            ['/guides/worshippers-guide.pdf', '/guides/worshippers-cover.webp', t('For everyone who comes to Fajr'), t('Guide for worshippers'), t('How check-in works, step by step (PDF, in English)')],
+            ['/guides/mosque-admins-guide.pdf', '/guides/mosque-admins-cover.webp', t('For admins, volunteers and organisations'), t('Guide for mosque admins'), t('Set up and run check-in at your mosque (PDF, in English)')],
+          ] as const).map(([href, cover, who, title, sub]) => (
+            <a key={href} className="l-guide" href={href} target="_blank" rel="noopener" data-reveal>
+              <img src={cover} alt="" width="800" height="450" loading="lazy" />
+              <span className="l-guide-text">
+                <small>{who}</small>
+                <b>{title}</b>
+                <span>{sub}</span>
+                <em><FileText size={17} /> {t('Open the guide')}</em>
+              </span>
+            </a>
+          ))}
+        </div>
+      </section>
+
       <section className="l-section l-narrow">
         <p className="l-kicker" data-reveal>{t('Questions')}</p>
         <h2 data-reveal>{t('Asked before the first Fajr.')}</h2>
@@ -320,10 +343,6 @@ export function AuthPage() {
           ))}
         </div>
         <p className="l-more" data-reveal><a href="/about/">{t('See how it works')} <ArrowRight size={16} className="flip" /></a></p>
-        <p className="l-more l-guides" data-reveal>
-          <a href="/guides/worshippers-guide.pdf" target="_blank" rel="noopener" title={t('How check-in works, step by step (PDF, in English)')}><FileText size={16} /> {t('Guide for worshippers')}</a>
-          <a href="/guides/mosque-admins-guide.pdf" target="_blank" rel="noopener" title={t('Set up and run check-in at your mosque (PDF, in English)')}><FileText size={16} /> {t('Guide for mosque admins')}</a>
-        </p>
       </section>
 
       <section className="l-close">

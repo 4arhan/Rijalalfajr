@@ -217,5 +217,15 @@
  "The mosque admin screen with today's attendance": "شاشة مشرف المسجد وفيها حضور اليوم",
  "The attendance list with names ticked": "قائمة الحضور وعليها علامات أمام الأسماء",
  "The sponsor form: choose who can contact you and how you would like to sponsor": "نموذج الرعاية: اختر من يمكنه التواصل معك وكيف تحب أن تكون رعايتك",
- "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">دليل المصلّين</a> · <a href=\"/guides/mosque-admins-guide.pdf\">دليل مشرفي المساجد</a>"
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">دليل المصلّين</a> · <a href=\"/guides/mosque-admins-guide.pdf\">دليل مشرفي المساجد</a>",
+ "Guides": "الأدلّة",
+ "New here? Start with a guide.": "جديد هنا؟ ابدأ بدليل.",
+ "Two short guides with a picture of every step. Free to read, print and share.": "دليلان قصيران بصورة لكل خطوة. مجانًا للقراءة والطباعة والمشاركة.",
+ "For everyone who comes to Fajr": "لكل من يحضر صلاة الفجر",
+ "For admins, volunteers and organisations": "للمشرفين والمتطوعين والمؤسسات",
+ "Open the guide": "افتح الدليل",
+ "Guide for worshippers": "دليل المصلّين",
+ "Guide for mosque admins": "دليل مشرفي المساجد",
+ "How check-in works, step by step (PDF, in English)": "كيف يعمل تسجيل الحضور خطوة بخطوة (PDF بالإنجليزية)",
+ "Set up and run check-in at your mosque (PDF, in English)": "إعداد تسجيل الحضور في مسجدك وتشغيله (PDF بالإنجليزية)"
 }

@@ -217,5 +217,15 @@
  "The mosque admin screen with today's attendance": "Layar admin masjid dengan kehadiran hari ini",
  "The attendance list with names ticked": "Daftar hadir dengan nama-nama yang dicentang",
  "The sponsor form: choose who can contact you and how you would like to sponsor": "Formulir sponsor: pilih siapa yang boleh menghubungimu dan cara kamu ingin mensponsori",
- "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Panduan untuk jamaah</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Panduan untuk pengurus masjid</a>"
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Panduan untuk jamaah</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Panduan untuk pengurus masjid</a>",
+ "Guides": "Panduan",
+ "New here? Start with a guide.": "Baru di sini? Mulai dengan panduan.",
+ "Two short guides with a picture of every step. Free to read, print and share.": "Dua panduan singkat dengan gambar untuk setiap langkah. Gratis dibaca, dicetak, dan dibagikan.",
+ "For everyone who comes to Fajr": "Untuk semua yang datang salat Subuh",
+ "For admins, volunteers and organisations": "Untuk pengurus, relawan, dan organisasi",
+ "Open the guide": "Buka panduan",
+ "Guide for worshippers": "Panduan untuk jamaah",
+ "Guide for mosque admins": "Panduan untuk pengurus masjid",
+ "How check-in works, step by step (PDF, in English)": "Cara kerja check-in, langkah demi langkah (PDF, bahasa Inggris)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Menyiapkan dan menjalankan check-in di masjid Anda (PDF, bahasa Inggris)"
 }

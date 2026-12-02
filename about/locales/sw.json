@@ -217,5 +217,15 @@
  "The mosque admin screen with today's attendance": "Skrini ya msimamizi wa msikiti yenye mahudhurio ya leo",
  "The attendance list with names ticked": "Orodha ya mahudhurio yenye majina yaliyowekewa alama",
  "The sponsor form: choose who can contact you and how you would like to sponsor": "Fomu ya mfadhili: chagua nani anaweza kuwasiliana nawe na jinsi ungependa kufadhili",
- "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Mwongozo kwa waumini</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Mwongozo kwa wasimamizi wa misikiti</a>"
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Mwongozo kwa waumini</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Mwongozo kwa wasimamizi wa misikiti</a>",
+ "Guides": "Miongozo",
+ "New here? Start with a guide.": "Mgeni hapa? Anza na mwongozo.",
+ "Two short guides with a picture of every step. Free to read, print and share.": "Miongozo miwili mifupi yenye picha ya kila hatua. Bure kusoma, kuchapisha na kushiriki.",
+ "For everyone who comes to Fajr": "Kwa kila anayekuja Alfajiri",
+ "For admins, volunteers and organisations": "Kwa wasimamizi, wanaojitolea na mashirika",
+ "Open the guide": "Fungua mwongozo",
+ "Guide for worshippers": "Mwongozo kwa waumini",
+ "Guide for mosque admins": "Mwongozo kwa wasimamizi wa misikiti",
+ "How check-in works, step by step (PDF, in English)": "Jinsi kujiandikisha kunavyofanya kazi, hatua kwa hatua (PDF, kwa Kiingereza)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Andaa na endesha kujiandikisha msikitini kwako (PDF, kwa Kiingereza)"
 }

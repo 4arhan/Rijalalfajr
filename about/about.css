@@ -1476,3 +1476,11 @@ summary:focus-visible,
 
 /* The PDF guides, on a line of their own in the footer. */
 .foot .guides { flex-basis: 100%; }
+
+/* The two PDF guides. */
+.guides-lead { color: var(--ink-2); font-size: 18px; max-width: 56ch; margin-top: 12px; }
+.card.guide { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 0 26px; overflow: hidden; color: var(--ink); text-decoration: none; }
+.card.guide img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 14px; }
+.card.guide > :not(img) { margin-left: 26px; margin-right: 26px; }
+.card.guide small { font-size: 12.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.card.guide .btn { margin-top: 12px; }

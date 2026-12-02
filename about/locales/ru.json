@@ -217,5 +217,15 @@
  "The mosque admin screen with today's attendance": "Экран админа мечети с сегодняшней посещаемостью",
  "The attendance list with names ticked": "Список посещаемости с галочками у имён",
  "The sponsor form: choose who can contact you and how you would like to sponsor": "Форма спонсора: выберите, кто может с вами связаться и как вы хотели бы помочь",
- "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Руководство для прихожан</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Руководство для администраторов мечетей</a>"
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Руководство для прихожан</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Руководство для администраторов мечетей</a>",
+ "Guides": "Руководства",
+ "New here? Start with a guide.": "Вы здесь впервые? Начните с руководства.",
+ "Two short guides with a picture of every step. Free to read, print and share.": "Два коротких руководства с картинкой к каждому шагу. Читайте, печатайте и делитесь бесплатно.",
+ "For everyone who comes to Fajr": "Для всех, кто приходит на фаджр",
+ "For admins, volunteers and organisations": "Для администраторов, волонтёров и организаций",
+ "Open the guide": "Открыть руководство",
+ "Guide for worshippers": "Руководство для прихожан",
+ "Guide for mosque admins": "Руководство для администраторов мечетей",
+ "How check-in works, step by step (PDF, in English)": "Как работает отметка, шаг за шагом (PDF, на английском)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Настройка и ведение отметок в вашей мечети (PDF, на английском)"
 }

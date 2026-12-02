@@ -217,5 +217,15 @@
  "The mosque admin screen with today's attendance": "আজকের উপস্থিতিসহ মসজিদের অ্যাডমিন স্ক্রিন",
  "The attendance list with names ticked": "নামে টিক দেওয়া হাজিরা তালিকা",
  "The sponsor form: choose who can contact you and how you would like to sponsor": "স্পনসর ফর্ম: কে আপনার সঙ্গে যোগাযোগ করতে পারবে এবং আপনি কীভাবে স্পনসর করতে চান, তা বেছে নিন",
- "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">মুসল্লিদের নির্দেশিকা</a> · <a href=\"/guides/mosque-admins-guide.pdf\">মসজিদ অ্যাডমিনদের নির্দেশিকা</a>"
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">মুসল্লিদের নির্দেশিকা</a> · <a href=\"/guides/mosque-admins-guide.pdf\">মসজিদ অ্যাডমিনদের নির্দেশিকা</a>",
+ "Guides": "নির্দেশিকা",
+ "New here? Start with a guide.": "নতুন এসেছেন? একটি নির্দেশিকা দিয়ে শুরু করুন।",
+ "Two short guides with a picture of every step. Free to read, print and share.": "প্রতিটি ধাপের ছবিসহ দুটি ছোট নির্দেশিকা। বিনামূল্যে পড়ুন, ছাপুন ও শেয়ার করুন।",
+ "For everyone who comes to Fajr": "যাঁরা ফজরে আসেন, সবার জন্য",
+ "For admins, volunteers and organisations": "অ্যাডমিন, স্বেচ্ছাসেবক ও সংগঠনের জন্য",
+ "Open the guide": "নির্দেশিকা খুলুন",
+ "Guide for worshippers": "মুসল্লিদের নির্দেশিকা",
+ "Guide for mosque admins": "মসজিদ অ্যাডমিনদের নির্দেশিকা",
+ "How check-in works, step by step (PDF, in English)": "চেক-ইন কীভাবে কাজ করে, ধাপে ধাপে (PDF, ইংরেজিতে)",
+ "Set up and run check-in at your mosque (PDF, in English)": "আপনার মসজিদে চেক-ইন চালু করা ও চালানো (PDF, ইংরেজিতে)"
 }

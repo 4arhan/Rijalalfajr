@@ -217,5 +217,15 @@
  "The mosque admin screen with today's attendance": "Bugünkü katılımı gösteren cami yönetim ekranı",
  "The attendance list with names ticked": "İsimlerin işaretlendiği yoklama listesi",
  "The sponsor form: choose who can contact you and how you would like to sponsor": "Sponsor formu: seninle kimlerin iletişime geçebileceğini ve nasıl sponsor olmak istediğini seç",
- "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Cemaat için rehber</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Cami yöneticileri için rehber</a>"
+ "<a href=\"/guides/worshippers-guide.pdf\">Guide for worshippers</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Guide for mosque admins</a>": "<a href=\"/guides/worshippers-guide.pdf\">Cemaat için rehber</a> · <a href=\"/guides/mosque-admins-guide.pdf\">Cami yöneticileri için rehber</a>",
+ "Guides": "Rehberler",
+ "New here? Start with a guide.": "Yeni misiniz? Bir rehberle başlayın.",
+ "Two short guides with a picture of every step. Free to read, print and share.": "Her adımın resmiyle iki kısa rehber. Okumak, yazdırmak ve paylaşmak ücretsiz.",
+ "For everyone who comes to Fajr": "Sabah namazına gelen herkes için",
+ "For admins, volunteers and organisations": "Yöneticiler, gönüllüler ve kuruluşlar için",
+ "Open the guide": "Rehberi aç",
+ "Guide for worshippers": "Cemaat için rehber",
+ "Guide for mosque admins": "Cami yöneticileri için rehber",
+ "How check-in works, step by step (PDF, in English)": "Yoklama adım adım nasıl işler (PDF, İngilizce)",
+ "Set up and run check-in at your mosque (PDF, in English)": "Caminizde yoklamayı kurun ve yürütün (PDF, İngilizce)"
 }

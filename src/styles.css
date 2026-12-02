@@ -3344,6 +3344,14 @@ button.item:active {
   line-height: 1.15;
 }
 
-/* Links to the PDF guides on the landing page. */
-.l-guides { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 10px; }
-.l-guides a { display: inline-flex; align-items: center; gap: 7px; }
+/* The two PDF guides, as a section of the landing page. */
+.l-guide-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 34px; }
+.l-guide { display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; background: var(--card); border: 1px solid var(--line); color: var(--ink); text-decoration: none; transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.l-guide:hover { transform: translateY(-4px); box-shadow: 0 26px 48px -30px rgba(10, 60, 44, 0.55); }
+.l-guide img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.l-guide-text { display: flex; flex-direction: column; gap: 6px; padding: 22px 24px 24px; }
+.l-guide-text small { font-size: 12.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.l-guide-text b { font-size: 22px; letter-spacing: -0.02em; line-height: 1.2; }
+.l-guide-text > span { color: var(--ink-2); font-size: 16px; line-height: 1.45; }
+.l-guide-text em { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 12px; padding: 11px 18px; border-radius: 999px; background: var(--btn-bg); color: var(--btn-ink); font-style: normal; font-weight: 700; font-size: 15px; }
+@media (max-width: 720px) { .l-guide-grid { grid-template-columns: 1fr; } }
