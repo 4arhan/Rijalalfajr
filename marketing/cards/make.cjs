@@ -8,6 +8,9 @@
 //   <mosque>-40-days-lesson-guide.pdf    every lesson and its source, with notes, for the imam and teachers
 //   <mosque>-40-days-collector-chart.pdf a chart for a child to colour in
 //   <mosque>-40-days-certificate.pdf     a certificate for the child who collects all forty
+//   <mosque>-40-days-parent-letter.pdf   a page to send home on the first day
+//   <mosque>-40-days-poster.pdf          a poster for the noticeboard
+//   <mosque>-40-days-card-box.pdf        a box to cut out, fold and glue, to keep the forty cards in
 //   <mosque>-40-days-preview.png         all forty fronts at a glance
 //   <mosque>-40-days-lessons-preview.png all forty backs at a glance
 //   png/                                 each front and back as a picture, about 600 dots per inch
@@ -195,6 +198,23 @@ const FINALE = {
   text: 'The Prophet ﷺ said:\n*“The deeds most loved by Allah are those done regularly, even if they are small.”*',
   ask: 'What will you keep doing after today? Will I see you at Fajr tomorrow?',
 };
+// One question for each lesson, in order, and a last one for day 40. Every answer is on the cards.
+const QUIZ = [
+  ['Who is under the protection of Allah?', 'Whoever prays the morning prayer.'],
+  ['The five daily prayers are like what at your door?', 'A river that you bathe in five times every day.'],
+  ['How many knots does Shaytan tie while you sleep? What opens them?', 'Three. Remembering Allah, making wudu and praying.'],
+  ['Which parts of you will shine on the Day of Judgement? Why?', 'Faces, hands and feet, from the traces of wudu.'],
+  ['When are we closest to Allah?', 'In sujud, so we make plenty of dua.'],
+  ['What is better than the world and everything in it?', 'The two rak‘ahs of Fajr.'],
+  ['You make wudu at home and walk to the masjid for the prayer. What does each step do?', 'One step wipes away a sin and the next lifts you up a level.'],
+  ['Praying Isha in congregation is like praying how much of the night? And Fajr?', 'Half the night, and the whole night.'],
+  ['Which words are light on the tongue and heavy on the scale?', 'SubhanAllahi wa bihamdih, SubhanAllahil-‘Azim.'],
+  ['You make dua for another Muslim who is not there. What does the angel say?', '“Ameen, and the same for you!”'],
+  ['What were the angels created from?', 'Light.'],
+  ['At which two prayers do the angels of the night and of the day meet?', 'Fajr and Asr.'],
+  ['What do we say at the end of al-Fatihah? Who says it too?', 'Ameen. The angels say it too.'],
+  ['Which deeds does Allah love most?', 'Those done regularly, even if they are small.'],
+];
 // The three kinds of back, and the last one. a, b, c colour the top band, dark enough for white words; tint is the paper.
 const KINDS = {
   know: { label: 'Did you know?', a: '#1c3bc9', b: '#2a5fe8', c: '#3d7bff', ink: '#1a2f9c', pop: K, tint: '#eef4ff', soft: '#cfe0ff' },
@@ -248,16 +268,25 @@ const face = (cx, cy, k, ink) => [
   C(cx - 16 * k, cy + 7 * k, 3.6 * k, K, { o: false, op: 0.55 }), C(cx + 16 * k, cy + 7 * k, 3.6 * k, K, { o: false, op: 0.55 }),
 ];
 
+// Each sticker colour, a touch lighter at the top of a shape and deeper at its foot, so a picture looks rounded and not flat.
+const SHADES = {
+  [Y]: ['#ffe680', '#ffc233'], [Y2]: ['#ffc54a', '#f79d0a'], [K]: ['#ff84bc', '#f43d92'], [B]: ['#6798ff', '#2c63ee'],
+  [W]: ['#ffffff', '#e2e9ff'], [LB]: ['#c3e4ff', '#8ec8fb'], [CREAM]: ['#fffadf', '#ffe9a3'], '#6cc6ff': ['#97d8ff', '#45adf6'], '#55b8ff': ['#84ccff', '#33a2f2'],
+};
+const shadeOf = (col) => (SHADES[col] ? `url(#shade-${col.slice(1)})` : col);
+/** The shadings, once for a whole page: every picture on the page points at these. */
+const SHADE_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${Object.entries(SHADES).map(([col, [top, foot]]) => `<linearGradient id="shade-${col.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${foot}"/></linearGradient>`).join('')}</defs></svg>`;
+
 /**
  * Draws the shapes as a sticker: first a soft shadow in the card's ink, pushed down and to the right,
- * then every shape fat and white, for the sticker's edge, then the colours.
+ * then every shape fat and white, for the sticker's edge, then the colours, each one softly shaded.
  */
 function draw(shapes, ink, shadow = true) {
   const tr = (s) => (s.t ? ` transform="${s.t}"` : '');
   const outline = (col) => shapes.filter((s) => s.tag && s.o !== false)
     .map((s) => `<${s.tag} ${s.geom}${tr(s)} fill="${s.fill === 'none' ? 'none' : col}" stroke="${col}" stroke-width="${(s.sw || 0) + 7}"/>`).join('');
   const body = shapes.map((s) => s.tag
-    ? `<${s.tag} ${s.geom}${tr(s)} fill="${s.fill}"${s.s ? ` stroke="${s.s}" stroke-width="${s.sw}"` : ''}${s.op ? ` opacity="${s.op}"` : ''}/>`
+    ? `<${s.tag} ${s.geom}${tr(s)} fill="${s.flat ? s.fill : shadeOf(s.fill)}"${s.s ? ` stroke="${s.s}" stroke-width="${s.sw}"` : ''}${s.op ? ` opacity="${s.op}"` : ''}/>`
     : `<text x="${s.x}" y="${s.y}" font-size="${s.size}" font-weight="${s.w || 700}" fill="${s.fill}" text-anchor="middle"${tr(s)}>${esc(s.text)}</text>`).join('');
   return `<g stroke-linejoin="round" stroke-linecap="round">${shadow ? `<g transform="translate(1.7 3)" opacity=".26">${outline(ink)}</g>` : ''}${outline(W)}${body}</g>`;
 }
@@ -341,6 +370,7 @@ const ART = {
     C(50, 15, 11, W), P('M17 68a33 33 0 0 1 66 0z', p.pop),
     L('M26 48q24-11 48 0', W, 4.5, { o: false, op: 0.85 }), L('M21 58q29-10 58 0', Y, 4.5, { o: false }),
     R(10, 64, 80, 22, 11, W), L('M26 70v10M38 70v10M50 70v10M62 70v10M74 70v10', LB, 3.2, { o: false }),
+    L('M88 20v14M82 23.5l12 7M94 23.5l-12 7', W, 2.2, { o: false, op: 0.9 }), L('M12 30v10M7.7 32.5l8.600 5M16.3 32.5l-8.600 5', W, 1.9, { o: false, op: 0.8 }),
   ],
   book: (p) => [
     P('M6 32v54c15-5 31-4 44 4 13-8 29-9 44-4V32c-15-5-31-4-44 4-13-8-29-9-44-4z', p.pop),
@@ -365,7 +395,11 @@ const ART = {
     ];
   },
   smiley: (p) => [C(50, 50, 42, Y), C(34, 42, 4.6, p.ink, { o: false }), C(66, 42, 4.6, p.ink, { o: false }), L('M29 56q21 23 42 0', p.ink, 5, { o: false }), C(22, 56, 6, K, { o: false, op: 0.5 }), C(78, 56, 6, K, { o: false, op: 0.5 })],
-  hearts: (p) => [P(heartPath(40, 54, 32), K), L('M19 44q2-12 13-13', W, 4.5, { o: false, op: 0.7 }), P(heartPath(72, 34, 19), Y), P(sparklePath(84, 76, 7), W, { o: false })],
+  // Better Together: two hearts, side by side like friends.
+  hearts: (p) => [
+    P(heartPath(40, 54, 32), K), L('M17 45q1-11 11-13', W, 4, { o: false, op: 0.7 }), ...face(40, 51, 0.72, p.ink),
+    P(heartPath(74, 33, 19), Y), ...face(74, 30.5, 0.46, p.ink), P(sparklePath(84, 76, 7), W, { o: false }),
+  ],
   planet: (p) => [
     E(50, 52, 46, 13, 'none', { s: Y, sw: 6.5, t: 'rotate(-18 50 52)' }), C(50, 52, 27, p.pop),
     L('M27 44q23-9 44 0M25 58q25 9 50-2', W, 3.6, { o: false, op: 0.4 }),
@@ -382,7 +416,7 @@ const ART = {
   mug: (p) => [
     L('M35 25q-7-8 0-15M50 23q-7-9 0-17M65 25q-7-8 0-15', W, 5),
     L('M70 48h7a11 11 0 0 1 0 22h-7', W, 8), P('M20 36h52v38q0 14-14 14H34q-14 0-14-14z', W),
-    R(20, 50, 52, 13, 0, p.pop, { o: false }), P(heartPath(46, 56.5, 5), W, { o: false }),
+    R(20, 36, 52, 9, 0, p.pop, { o: false }), ...face(46, 60, 0.8, p.ink), P(heartPath(46, 80.5, 3.6), K, { o: false }),
   ],
   lantern: (p) => [
     C(50, 10, 6.5, 'none', { s: Y2, sw: 4.5 }), P('M32 28l18-12 18 12z', Y2), P('M30 28h40l6 46H24z', Y),
@@ -396,7 +430,7 @@ const ART = {
   ],
   weather: (p) => [
     L('M68 6v8M92 32h-8M86 14l-6 6M47 12l6 7', Y, 5.5), C(66, 34, 20, Y),
-    P('M24 72a17 17 0 0 1 3-33 23 23 0 0 1 44 3 15 15 0 0 1 5 30z', W),
+    P('M24 72a17 17 0 0 1 3-33 23 23 0 0 1 44 3 15 15 0 0 1 5 30z', W), ...face(47, 54, 0.72, p.ink),
     P('M32 79c-4 6-5.5 9-5.5 11a5.5 5.5 0 0 0 11 0c0-2-1.5-5-5.5-11z', '#55b8ff'), P('M50 79c-4 6-5.5 9-5.5 11a5.5 5.5 0 0 0 11 0c0-2-1.5-5-5.5-11z', '#55b8ff'), P('M68 79c-4 6-5.5 9-5.5 11a5.5 5.5 0 0 0 11 0c0-2-1.5-5-5.5-11z', '#55b8ff'),
   ],
   crown: (p) => [
@@ -409,7 +443,7 @@ const ART = {
     P('M50 4a33 33 0 0 1 33 33c0 18-18 30-25 39H42C35 67 17 55 17 37A33 33 0 0 1 50 4z', p.pop),
     P('M50 4c-10 9-14 21-14 33s6 28 10 39h8c4-11 10-27 10-39S60 13 50 4z', W, { o: false }), P('M50 4c-3 9-4 21-4 33s2 28 3 39h2c1-11 3-27 3-39S53 13 50 4z', Y, { o: false }),
   ],
-  heart: (p) => [P(heartPath(50, 52, 42), Y), L('M19 40q2-16 17-18', W, 5.5, { o: false, op: 0.75 }), P(sparklePath(86, 16, 9), W, { o: false }), P(sparklePath(12, 80, 6.5), W, { o: false }), P(sparklePath(84, 82, 5), W, { o: false })],
+  heart: (p) => [P(heartPath(50, 52, 42), Y), L('M19 40q2-16 17-18', W, 5.5, { o: false, op: 0.75 }), ...face(50, 46, 1.05, p.ink), P(sparklePath(86, 16, 9), W, { o: false }), P(sparklePath(12, 80, 6.5), W, { o: false }), P(sparklePath(84, 82, 5), W, { o: false })],
   mountain: (p) => [
     L('M40 30V7', W, 4), P('M40 7l24 8-24 8z', K),
     P('M3 90L40 30l20 32 10-14 27 42z', W), P('M40 30l11 18-6 5-5-6-6 6-5-5z', LB, { o: false }), P('M70 48l9 14-5 3-4-4-4 3-3-5z', LB, { o: false }),
@@ -435,7 +469,7 @@ const ART = {
   fiveStars: (p) => [
     ...[-56, -28, 0, 28, 56].map((a, i) => {
       const r = (a * Math.PI) / 180, x = 50 + 36 * Math.sin(r), y = 62 - 36 * Math.cos(r);
-      return P(starPath(f(x), f(y), i === 2 ? 15 : 12.5, i === 2 ? 7 : 5.8, 5, -90 + a), i % 2 ? W : Y);
+      return P(starPath(f(x), f(y), i === 2 ? 15 : 12.5, i === 2 ? 7 : 5.8, 5, -90 + a), i % 2 ? Y2 : Y);
     }),
     C(50, 70, 17, p.pop), T(p.n, 50, 80, 28, W),
   ],
@@ -484,16 +518,20 @@ function seeded(seed) {
  * and each card of a lesson shows its third: lay the three side by side and the skyline joins up.
  */
 function skyline(sky, part, base) {
-  const dome = (x, r, lift) => `<path d="M${f(x - r)} ${f(base - lift)}a${r} ${r} 0 0 1 ${r * 2} 0z"/><rect x="${f(x - r - 1.1)}" y="${f(base - lift - 0.2)}" width="${f(r * 2 + 2.2)}" height="${f(lift + 0.2)}"/>`;
-  const tower = (x, h) => `<rect x="${f(x - 1.1)}" y="${f(base - h + 1.8)}" width="2.2" height="${f(h - 1.8)}" rx=".4"/><path d="M${f(x - 1.5)} ${f(base - h + 2)}L${x} ${f(base - h)}l1.5 2z"/>`;
+  // A pointed dome on its drum, a minaret with a balcony, and an arched doorway with the light on inside.
+  const dome = (x, r, lift, tall = 1.3) => `<path d="M${f(x - r)} ${f(base - lift)}c${f(-0.16 * r)} ${f(-0.62 * tall * r)} ${f(0.6 * r)} ${f(-0.8 * tall * r)} ${r} ${f(-tall * r)}c${f(0.4 * r)} ${f(0.2 * tall * r)} ${f(1.16 * r)} ${f(0.38 * tall * r)} ${r} ${f(tall * r)}z"/><rect x="${f(x - r - 1.1)}" y="${f(base - lift - 0.2)}" width="${f(r * 2 + 2.2)}" height="${f(lift + 0.2)}"/>`;
+  const tower = (x, h) => `<rect x="${f(x - 1.05)}" y="${f(base - h + 1.9)}" width="2.1" height="${f(h - 1.9)}" rx=".3"/><rect x="${f(x - 1.6)}" y="${f(base - h + 2.9)}" width="3.2" height=".75" rx=".3"/><path d="M${f(x - 1.25)} ${f(base - h + 2)}L${x} ${f(base - h)}l1.25 2z"/>`;
   const door = (x, w, h) => `<path d="M${f(x - w)} ${base}v${-h}a${w} ${w} 0 0 1 ${w * 2} 0v${h}z"/>`;
   const hills = Array.from({ length: 4 }, () => 'q7-3.4 14-1.2t13 .6q8-3.2 16.5 .6').join('');
+  const doors = [[9.5, 0.8, 0.9], [30, 1.2, 1.4], [50.5, 0.9, 1], [65.5, 0.9, 1], [87, 1.8, 2.1], [108.5, 0.9, 1], [123.5, 0.9, 1], [144, 1.2, 1.4], [164.5, 0.8, 0.9]];
   return `<g transform="translate(${f(2.5 - 58 * part)} 0)">
     <path d="M0 ${base}v-4.2${hills}v5.4z" fill="${W}" opacity=".3"/>
-    <g fill="${W}">${dome(9.5, 2.8, 2.2)}${tower(19, 5.6)}${dome(30, 3.7, 3)}${tower(41.5, 6.6)}${dome(50.5, 3.1, 2.5)}
-      ${dome(65.5, 3.1, 2.5)}${tower(75, 6.9)}${dome(87, 4.8, 3.1)}${tower(99, 6.9)}${dome(108.5, 3.1, 2.5)}
-      ${dome(123.5, 3.1, 2.5)}${tower(132.5, 6.6)}${dome(144, 3.7, 3)}${tower(155, 5.6)}${dome(164.5, 2.8, 2.2)}</g>
-    <g fill="${sky.c}">${door(9.5, 0.8, 0.9)}${door(30, 1.2, 1.4)}${door(50.5, 0.9, 1)}${door(65.5, 0.9, 1)}${door(87, 1.8, 2.1)}${door(108.5, 0.9, 1)}${door(123.5, 0.9, 1)}${door(144, 1.2, 1.4)}${door(164.5, 0.8, 0.9)}</g>
+    <g fill="${W}">${dome(9.5, 2.8, 2.2)}${tower(19, 5.6)}${dome(30, 3.7, 2.4)}${tower(41.5, 6.6)}${dome(50.5, 3.1, 2.1)}
+      ${dome(65.5, 3.1, 2.1)}${tower(75, 6.9)}${dome(87, 4.6, 2.2, 1.24)}${tower(99, 6.9)}${dome(108.5, 3.1, 2.1)}
+      ${dome(123.5, 3.1, 2.1)}${tower(132.5, 6.6)}${dome(144, 3.7, 2.4)}${tower(155, 5.6)}${dome(164.5, 2.8, 2.2)}</g>
+    <g fill="${Y}" opacity=".3">${doors.map(([x, w, h]) => `<circle cx="${x}" cy="${f(base - h * 0.7)}" r="${f(w * 1.9)}"/>`).join('')}</g>
+    <g fill="${Y2}">${doors.map((d) => door(...d)).join('')}</g>
+    <g fill="${Y}">${doors.map(([x, w, h]) => door(x, w * 0.55, h * 0.72)).join('')}</g>
   </g>`;
 }
 
@@ -632,6 +670,8 @@ const paras = (t) => t.split('\n').map((l) => `<p>${rich(l)}</p>`).join('');
 const lines = (t) => t.split('\n').map((l) => `<span>${rich(l)}</span>`).join('');
 const BOOK = '<svg viewBox="0 0 10 8" width="2.6mm" height="2.08mm"><path d="M.6 1.3C2.2.6 3.8.7 5 1.6 6.2.7 7.8.6 9.4 1.3v5.4C7.8 6 6.2 6.1 5 7 3.8 6.1 2.2 6 .6 6.7z" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round"/><path d="M5 1.6V7" stroke="currentColor" stroke-width=".9"/></svg>';
 
+const ARROW = '<svg viewBox="0 0 10 8" width="2.5mm" height="2mm"><path d="M1 4h7M5.3 1.200L8.300 4l-3 2.800" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 /** The glow behind a lesson's emblem. It grows over the three days: a soft disc, then a ring of dots, then rays. */
 function halo(part, full) {
   const cx = 11.3, cy = 10.8;
@@ -666,6 +706,8 @@ function back(n, size = {}) {
   if (c.mission) body += `<div class="mission"><span class="tick"></span><span class="lab">Your mission</span><p>${rich(c.mission)}</p></div>`;
 
   const vars = `--a:${k.a};--b:${k.b};--c:${k.c};--ink:${k.ink};--tint:${k.tint};--soft:${k.soft}${size.lh ? `;--lh:${size.lh}` : ''}`;
+  // The last card of a lesson says what is coming, so there is something to look forward to and to guess at.
+  const next = part !== 2 || fin ? '' : li + 1 < LESSONS.length ? `Next lesson: ${LESSONS[li + 1].title}` : 'Next: day 40, the last card!';
   const days = fin ? 'THE LAST DAY' : `LESSON ${li + 1} OF ${LESSONS.length}`;
   const dots = fin ? `<svg viewBox="0 0 10 10" width="2.6mm" height="2.6mm"><path d="${starPath(5, 5.2, 5, 2.2)}" fill="${Y2}"/></svg>`
     : `<i>${[0, 1, 2].map((i) => `<u${i <= part ? ' class="on"' : ''}></u>`).join('')}</i>`;
@@ -680,7 +722,7 @@ function back(n, size = {}) {
     <div class="body"${size.fs ? ` style="font-size:${size.fs}mm"` : ''}><div class="fill">${body}</div></div>
     <div class="foot">
       <div class="src">${BOOK}<span>${esc(c.src || lesson.src)}</span></div>
-      <div class="care">Keep this card somewhere clean and safe.</div>
+      ${next ? `<div class="next">${ARROW}<span>${esc(next)}</span></div>` : '<div class="care">Keep this card somewhere clean and safe.</div>'}
     </div>
   </div></div>`;
 }
@@ -704,12 +746,15 @@ function guide() {
         <li><b>Day two, the pink card: Learn it or say it.</b> Say it together a few times. Who can say it by heart? Where the card has Arabic words, the child colours in the little star on their corner once they know them.</li>
         <li><b>Day three, the purple card: Talk about it.</b> The children ask each other the question in pairs, one or two tell the group, and everyone takes the mission home and ticks its box when it is done.</li>
       </ol>
-      <p>Every lesson has its own picture. It is large at the top of its three backs, where its glow grows from day to day, and small at the foot of its three fronts, beside three dots that show which of the three days the card is. Laid side by side, the three fronts of a lesson join into one row of mosques. On every front a bar fills up over the forty days, with a notch for each week.</p>
+      <p>Every lesson has its own picture. It is large at the top of its three backs, where its glow grows from day to day, and small at the foot of its three fronts, beside three dots that show which of the three days the card is. Laid side by side, the three fronts of a lesson join into one row of mosques. On every front a bar fills up over the forty days, with a notch for each week. The third card of a lesson names the next lesson at its foot, to give the children something to look forward to.</p>
       <p>Everything is taken from the Quran, Sahih al-Bukhari and Sahih Muslim, and each card prints its source (hadith numbers follow sunnah.com). Words inside quotation marks are a direct translation; where there are none, the hadith is retold more simply for young children. <b>Please read it all through before printing</b> and change anything you would say differently.</p>
     </div>
     ${rows}
     <section class="g-row"><div class="g-head"><b><svg viewBox="0 0 10 10"><path d="${starPath(5, 5.3, 4.4, 1.95)}" fill="${W}"/></svg></b><h3>${esc(FINALE.title)}</h3><span>Day 40</span></div>
       <div class="g-cards one">${box('finale', DAYS, FINALE, FINALE)}</div></section>
+    <section class="g-row g-notes g-quiz"><div class="g-head"><b>?</b><h3>The big quiz</h3><span>for day 40, or any morning you want to look back</span></div>
+      <p>One question for each lesson, in order, and a last one for day 40. Ask the whole group, or make two teams. Every answer is on the cards.</p>
+      <ol>${QUIZ.map(([q, a]) => `<li><b>${rich(q)}</b> ${rich(a)}</li>`).join('')}</ol></section>
     <section class="g-row g-notes"><div class="g-head"><b>!</b><h3>Notes for the teacher</h3><span>what the cards leave to you</span></div>
       <ul>
         <li><b>Sins wiped away (days 5, 10, 19 and 37).</b> The cards keep the words of the hadith. The scholars explain that these are the smaller sins, and that the major ones need repentance (see Sahih Muslim 233).</li>
@@ -727,7 +772,9 @@ function guide() {
         <li><b>Both sides.</b> Print the page of fronts, then the page of backs on the other side of the same sheet, turning the paper over on its long edge. Try one sheet first and hold it up to the light: each back should sit behind its own front.</li>
         <li><b>Cutting.</b> Cut along the short marks in the margins: four cuts across and four down.</li>
         <li><b>At a print shop.</b> The PDF files can be sent as they are; they are sharp at any size. The folder of pictures has every front and back on its own, at about 600 dots per inch.</li>
-        <li><b>For each child.</b> One collector chart at the start, to colour in day by day, and one certificate on day 40.</li>
+        <li><b>For each child.</b> At the start, one collector chart to colour in day by day, one letter for parents and one card box. On day 40, one certificate.</li>
+        <li><b>The card box.</b> One sheet for each child, to cut out, fold and glue at home. It holds all forty cards.</li>
+        <li><b>The poster.</b> For the noticeboard, a week or two before you start. Write the date and the time of Fajr on it.</li>
       </ul></section>
   </div>`;
 }
@@ -830,6 +877,171 @@ function certificate() {
 </svg>`;
 }
 
+/** A page to send home on the first day: what the forty days are, and how a parent can help. */
+function letter() {
+  const emblem = (art, i) => `<svg viewBox="-9 -9 118 118" font-family="Fredoka" style="background:${i % 2 ? '#f23f95' : '#2a5fe8'}">${draw(ART[art]({ ink: i % 2 ? '#a80f57' : '#1a2f9c', pop: i % 2 ? B : K, n: DAYS }), '#1a2f9c', false)}</svg>`;
+  const lessons = LESSONS.map((l, i) => `<li>${emblem(l.art, i)}<span><b>${esc(l.title)}</b>Days ${i * 3 + 1} to ${i * 3 + 3}</span></li>`).join('')
+    + `<li>${emblem('grand', 0)}<span><b>${esc(FINALE.title)}</b>Day ${DAYS}</span></li>`;
+  const mini = (n, turn, x) => `<div class="l-card" style="left:${x - 31.5}mm;transform:rotate(${turn}deg) scale(.4)">${card(CARDS[n - 1])}</div>`;
+  const kind = (k, day, colour, what) => `<div style="--ink:${KINDS[k].ink};--tint:${KINDS[k].tint};--soft:${KINDS[k].soft}"><b>${day} · ${colour}</b><span>${esc(KINDS[k].label)}</span>${what}</div>`;
+  const rnd = seeded(77);
+  const stars = Array.from({ length: 16 }, () => `<path d="${sparklePath(f(4 + rnd() * 100), f(3 + rnd() * 38), f(0.7 + rnd() * 1.1))}" opacity="${f(0.5 + rnd() * 0.4)}"/>`).join('');
+  return `<div class="sheet letter">
+    <div class="l-top">
+      <svg class="l-stars" viewBox="0 0 186 44"><g fill="${W}"><circle cx="172" cy="2" r="30" opacity=".1"/><circle cx="14" cy="50" r="22" opacity=".08"/>${stars}</g></svg>
+      <div class="l-title"><p>${esc(mosque)} · Rijal al-Fajr</p><h1>40 Days of Fajr</h1><h2>A note for parents</h2></div>
+      ${mini(1, -9, 126)}${mini(20, 2, 147)}${mini(DAYS, 11, 168)}
+    </div>
+    <div class="l-body">
+      <p class="l-hi">Assalamu alaykum,</p>
+      <p>For the next 40 days your child is invited to pray Fajr at the masjid. Every morning they come, they are given a card to keep. There are <b>40 different cards</b> to collect, one for each day, and a chart to colour in at home.</p>
+      <h3>What is on the cards</h3>
+      <p>The front is the card to collect. The back teaches a little, in words made simple for children: about salah, Fajr and Isha, wudu, dua, dhikr and the angels. Everything is taken from the Quran, Sahih al-Bukhari and Sahih Muslim, and every card prints where it is from. Each lesson stays for three mornings, so that it has time to settle:</p>
+      <div class="l-three">
+        ${kind('know', 'Day one', 'blue', 'A hadith or an ayah, told simply.')}
+        ${kind('learn', 'Day two', 'pink', 'A few words to learn or to say, some of them in Arabic.')}
+        ${kind('talk', 'Day three', 'purple', 'A question to ask, and a small mission to do at home.')}
+      </div>
+      <h3>How you can help</h3>
+      <ol class="l-help">
+        <li><b>Read today’s card together.</b> It takes a minute.</li>
+        <li><b>Ask about it.</b> On the third day the card has a question. Ask it at the table, and let your child teach you the answer.</li>
+        <li><b>Help with the mission,</b> and let your child tick its box.</li>
+        <li><b>Colour the chart,</b> one circle for every card.</li>
+        <li><b>Early to bed.</b> Getting up for Fajr starts the night before.</li>
+        <li><b>Keep the cards together,</b> somewhere clean and safe: they carry the name of Allah and the words of His Messenger ${rich('ﷺ')}.</li>
+        <li><b>Come along if you can.</b> Children love to do what they see.</li>
+      </ol>
+      <h3>The lessons</h3>
+      <ul class="l-lessons">${lessons}</ul>
+      <div class="l-fill"><span>We start on</span><i></i><span>Fajr at the masjid is at</span><i></i></div>
+    </div>
+    <p class="l-foot">RIJAL AL-FAJR</p>
+  </div>`;
+}
+
+/** A poster for the noticeboard, to say that the forty days are coming. */
+function poster() {
+  const sky = SKIES[0], ink = sky.ink, cx = 105, cy = 172, base = 131;
+  const rnd = seeded(4040);
+  const rays = Array.from({ length: 20 }, (_, i) => {
+    const a = (i * Math.PI) / 10, w = (4.5 * Math.PI) / 180, r = 260;
+    return `<path d="M${cx} ${cy}L${f(cx + r * Math.cos(a - w))} ${f(cy + r * Math.sin(a - w))}L${f(cx + r * Math.cos(a + w))} ${f(cy + r * Math.sin(a + w))}z"/>`;
+  }).join('');
+  let stars = '';
+  for (let made = 0, tries = 0; made < 46 && tries < 3000; tries++) {
+    const x = 18 + rnd() * 174, y = 18 + rnd() * 222;
+    if ((y > 20 && y < 126 && Math.abs(x - cx) < 88) || (y > 124 && y < 238 && Math.abs(x - cx) < 96 - (y > 215 ? 40 : 0))) continue;
+    stars += made % 3 ? `<path d="${sparklePath(f(x), f(y), f(1.2 + rnd() * 2.4))}" fill="${made % 2 ? W : Y}" opacity="${f(0.7 + rnd() * 0.3)}"/>` : `<circle cx="${f(x)}" cy="${f(y)}" r="${f(0.4 + rnd() * 0.6)}" fill="${W}" opacity=".8"/>`;
+    made++;
+  }
+  const title = (y, fill) => {
+    const t = `class="fit" data-max="158" x="105" font-size="37" font-weight="700" text-anchor="middle"`;
+    return (word) => `<text ${t} y="${y + 2.6}" fill="${ink}" stroke="${ink}" stroke-width="6.4" stroke-linejoin="round" opacity=".45">${word}</text><text ${t} y="${y}" fill="${fill}" stroke="${ink}" stroke-width="6.4" stroke-linejoin="round" paint-order="stroke">${word}</text>`;
+  };
+  // Five cards held like a hand of cards: [day, turn, across, down].
+  const fan = [[1, -18, -50, 9], [36, 18, 50, 9], [20, -9, -26, 2.4], [9, 9, 26, 2.4], [DAYS, 0, 0, 0]]
+    .map(([n, turn, dx, dy]) => `<div class="p-card" style="left:${f(cx + dx - 31.5)}mm;top:${f(cy + dy - 44)}mm;transform:rotate(${turn}deg) scale(.9)"><i></i><div>${card(CARDS[n - 1])}</div></div>`).join('');
+  const rule = (x1, x2, y) => `<path d="M${x1} ${y}H${x2}" stroke="${sky.b}" stroke-width=".5" stroke-linecap="round"/>`;
+  return `<div class="sheet poster">
+  <svg class="bg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" font-family="Fredoka">
+    <defs>
+      <linearGradient id="postersky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.a}"/><stop offset=".55" stop-color="${sky.b}"/><stop offset=".92" stop-color="${sky.c}"/></linearGradient>
+      <clipPath id="posterclip"><rect x="12" y="12" width="186" height="273" rx="7"/></clipPath>
+    </defs>
+    <rect width="210" height="297" fill="${W}"/>
+    <g clip-path="url(#posterclip)">
+      <rect x="12" y="12" width="186" height="${base * 2 - 12}" fill="url(#postersky)"/>
+      <g fill="${W}" opacity=".075">${rays}</g>
+      <g fill="${W}"><circle cx="${cx}" cy="${cy}" r="92" opacity=".07"/><circle cx="${cx}" cy="${cy}" r="66" opacity=".08"/></g>
+      ${stars}
+      <g transform="translate(-74 0) scale(2)">${skyline(sky, 0, base)}</g>
+    </g>
+    <rect x="12.6" y="12.6" width="184.8" height="271.8" rx="6.4" fill="none" stroke="${sky.b}" stroke-width=".5" opacity=".5"/>
+    <text class="fit" data-max="160" x="105" y="31" font-size="7.4" font-weight="600" letter-spacing=".7" text-anchor="middle" fill="${W}">${esc(mosque.toUpperCase())}</text>
+    ${title(66, Y)('40 Days')}${title(101, W)('of Fajr')}
+    <rect x="24" y="109.5" width="162" height="13" rx="6.5" fill="${W}"/>
+    <text class="fit" data-max="150" x="105" y="118.7" font-size="7.8" font-weight="600" text-anchor="middle" fill="${ink}">Come to Fajr. Collect a card every morning!</text>
+    <g font-weight="600" text-anchor="middle" fill="${ink}">
+      <text x="105" y="270.6" font-size="5.4">40 cards to collect  ·  a little lesson on every card  ·  a certificate on day 40</text>
+    </g>
+    <g font-size="5" font-weight="600" fill="${ink}"><text x="26" y="280.4">We start on</text><text x="104" y="280.4">Fajr at the masjid is at</text></g>
+    ${rule(56, 98, 281)}${rule(158, 186, 281)}
+  </svg>
+  ${fan}
+  </div>`;
+}
+
+/**
+ * A box for the forty cards, to cut out, fold and glue: the back, a side, the front and the other side in a row,
+ * with a lid above the back and a floor below it. Inside it is 67 by 92 millimetres, and 18 deep.
+ */
+function box() {
+  const sky = SKIES[0], ink = sky.ink;
+  const x0 = 14, glue = 12, wide = 67, deep = 18, high = 92, tuck = 14, flap = 13;
+  const xB = x0 + glue, xS = xB + wide, xF = xS + deep, xT = xF + wide, xR = xT + deep;
+  const yT = 66, yB = yT + high, mid = xF + wide / 2;
+  // The line to cut along, clockwise from where the lid meets the back.
+  const tongue = (x1, x2, y, dir) => `L${x1} ${y}L${x1 + (x2 > x1 ? 1 : -1)} ${y + dir * 6}Q${x1 + (x2 > x1 ? 1.5 : -1.5)} ${y + dir * tuck} ${x1 + (x2 > x1 ? 10 : -10)} ${y + dir * tuck}L${x2 + (x2 > x1 ? -10 : 10)} ${y + dir * tuck}Q${x2 + (x2 > x1 ? -1.5 : 1.5)} ${y + dir * tuck} ${x2 + (x2 > x1 ? -1 : 1)} ${y + dir * 6}L${x2} ${y}`;
+  const ear = (x1, x2, y, dir) => `L${x1} ${y}L${x1 + (x2 > x1 ? 2.5 : -2.5)} ${y + dir * flap}L${x2 + (x2 > x1 ? -2.5 : 2.5)} ${y + dir * flap}L${x2} ${y}`;
+  const cut = `M${xB} ${yT}${tongue(xB, xS, yT - deep, -1)}L${xS} ${yT}${ear(xS, xF, yT, -1)}L${mid - 8} ${yT}a8 8 0 0 0 16 0L${xT} ${yT}${ear(xT, xR, yT, -1)}`
+    + `L${xR} ${yB}${ear(xR, xT, yB, 1)}L${xF} ${yB}${ear(xF, xS, yB, 1)}${tongue(xS, xB, yB + deep, 1)}L${xB} ${yB}L${x0} ${yB - 7}L${x0} ${yT + 7}z`;
+  const folds = `M${xB} ${yT}V${yB}M${xS} ${yT}V${yB}M${xF} ${yT}V${yB}M${xT} ${yT}V${yB}M${xB} ${yT}H${xF}M${xT} ${yT}H${xR}M${xB} ${yB}H${xF}M${xT} ${yB}H${xR}M${xB} ${yT - deep}H${xS}M${xB} ${yB + deep}H${xS}`;
+  const rnd = seeded(909);
+  const sprinkle = (x, y, w, h, count, col = W) => Array.from({ length: count }, () => `<path d="${sparklePath(f(x + 2 + rnd() * (w - 4)), f(y + 2 + rnd() * (h - 4)), f(0.7 + rnd() * 1.1))}" fill="${col}" opacity="${f(0.6 + rnd() * 0.4)}"/>`).join('');
+  const side = (x) => `<text transform="translate(${x + deep / 2 + 1.9} ${yT + high / 2}) rotate(-90)" font-size="5.2" font-weight="700" letter-spacing=".9" text-anchor="middle" fill="${W}">40 DAYS OF FAJR</text>`;
+  const title = (y, word) => { const t = `x="${mid}" font-size="10.4" font-weight="700" text-anchor="middle"`; return `<text ${t} y="${y + 0.8}" fill="${ink}" stroke="${ink}" stroke-width="2" stroke-linejoin="round" opacity=".45">${word}</text><text ${t} y="${y}" fill="${W}" stroke="${ink}" stroke-width="2" stroke-linejoin="round" paint-order="stroke">${word}</text>`; };
+  const step = (n, y, ...lines) => `<circle cx="${x0 + 4}" cy="${y - 1.7}" r="3.6" fill="#f23f95"/><text x="${x0 + 4}" y="${y}" font-size="4.6" font-weight="700" text-anchor="middle" fill="${W}">${n}</text>${lines.map((l, i) => `<text x="${x0 + 11}" y="${y + i * 5.6}" font-size="4.3" font-weight="500" fill="#1d2760">${l}</text>`).join('')}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm" font-family="Fredoka">
+  <defs>
+    <linearGradient id="boxsky" gradientUnits="userSpaceOnUse" x1="0" y1="${yT}" x2="0" y2="${yB}"><stop offset="0" stop-color="${sky.a}"/><stop offset=".56" stop-color="${sky.b}"/><stop offset=".94" stop-color="${sky.c}"/></linearGradient>
+    <clipPath id="boxcut"><path d="${cut}"/></clipPath>
+    <clipPath id="boxback"><rect x="${xB}" y="${yT}" width="${wide}" height="${high}"/></clipPath>
+    <clipPath id="boxfront"><rect x="${xF}" y="${yT}" width="${wide}" height="${high}"/></clipPath>
+  </defs>
+  <rect width="210" height="297" fill="${W}"/>
+  <text x="${x0}" y="22" font-size="10.5" font-weight="700" fill="${ink}">A box for my Fajr cards</text>
+  <text x="${x0}" y="29.6" font-size="4.4" font-weight="500" fill="#5d6692">${esc(mosque)} · 40 Days of Fajr · print at 100% on thick white card</text>
+
+  <g clip-path="url(#boxcut)">
+    <rect x="${x0}" y="${yT - deep - tuck}" width="${xR - x0}" height="${high + (deep + tuck) * 2}" fill="#eef4ff"/>
+    <rect x="${xB}" y="${yT}" width="${xR - xB}" height="${high}" fill="url(#boxsky)"/>
+    <rect x="${xB}" y="${yT - deep}" width="${wide}" height="${deep}" fill="${sky.a}"/><rect x="${xB}" y="${yB}" width="${wide}" height="${deep}" fill="#f47fba"/>
+    ${sprinkle(xB, yT - deep, wide, deep, 9)}${sprinkle(xB, yB, wide, deep, 7)}
+    ${sprinkle(xB, yT, wide, 17, 6)}${sprinkle(xB, yT + 56, wide, 15, 4)}${sprinkle(xF, yT + 18, 13, 30, 3)}${sprinkle(xT - 13, yT + 18, 13, 30, 3)}${sprinkle(xS, yT, deep, 14, 2)}${sprinkle(xT, yT, deep, 14, 2)}
+    <g clip-path="url(#boxback)"><g transform="translate(${f(xB + wide / 2 - 29 - 2.5)} 0)">${skyline(sky, 0, yB)}</g></g>
+    <g clip-path="url(#boxfront)">
+      <circle cx="${mid}" cy="${yT + 37}" r="21" fill="${W}" opacity=".13"/><circle cx="${mid}" cy="${yT + 37}" r="16.5" fill="${W}" opacity=".13"/>
+      <g transform="translate(${f(xF + wide / 2 - 29 - 2.5)} 0)">${skyline(sky, 1, yB)}</g>
+    </g>
+  </g>
+  <text class="fit" data-max="${wide - 10}" x="${mid}" y="${yT + 14.5}" font-size="3.3" font-weight="600" letter-spacing=".3" text-anchor="middle" fill="${W}">${esc(mosque.toUpperCase())}</text>
+  <g transform="translate(${f(mid - 15.5)} ${yT + 21}) scale(.31)">${draw(ART.sunrise({ ...sky, n: 1 }), ink)}</g>
+  ${title(yT + 62.5, 'My Fajr Cards')}
+  <rect x="${xF + 8}" y="${yT + 67.5}" width="${wide - 16}" height="9.4" rx="4.7" fill="${W}"/>
+  <text x="${xF + 12}" y="${yT + 73.6}" font-size="3.1" font-weight="600" fill="${ink}">Name</text><path d="M${xF + 22} ${yT + 74.2}H${xT - 12}" stroke="${sky.b}" stroke-width=".3" stroke-linecap="round"/>
+
+  <text x="${xB + wide / 2}" y="${yT + 26}" font-size="7.2" font-weight="700" text-anchor="middle" fill="${W}">40 Days of Fajr</text>
+  <text x="${xB + wide / 2}" y="${yT + 36}" font-size="3.9" font-weight="600" text-anchor="middle" fill="${W}">Keep your cards together,</text>
+  <text x="${xB + wide / 2}" y="${yT + 41.4}" font-size="3.9" font-weight="600" text-anchor="middle" fill="${W}">somewhere clean and safe.</text>
+  <text x="${xB + wide / 2}" y="${yT + 51}" font-size="2.9" font-weight="600" letter-spacing=".45" text-anchor="middle" fill="${W}">RIJAL AL-FAJR</text>
+  ${side(xS)}${side(xT)}
+  <text transform="translate(${x0 + glue / 2 + 1.3} ${yT + high / 2}) rotate(-90)" font-size="3.6" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#7f8bc4">GLUE HERE</text>
+
+  <path d="${folds}" fill="none" stroke="${W}" stroke-width=".3" stroke-dasharray="1.6 1.2" opacity=".9"/>
+  <path d="M${xB} ${yT - deep}H${xS}M${xB} ${yB + deep}H${xS}M${xB} ${yT}V${yB}" fill="none" stroke="#7f8bc4" stroke-width=".3" stroke-dasharray="1.6 1.2"/>
+  <path d="${cut}" fill="none" stroke="#1d2760" stroke-width=".3" stroke-linejoin="round"/>
+
+  <text x="${x0}" y="213" font-size="6.4" font-weight="700" fill="${ink}">How to make it</text>
+  ${step(1, 224, 'Cut out the box along the dark line. Ask a grown-up to help.')}
+  ${step(2, 234, 'Fold along every dotted line, so that the pictures stay on the outside.', 'For neat folds, first press along each line with a ruler and an empty pen.')}
+  ${step(3, 249.6, 'Put glue on the tab that says “glue here”, and stick it inside the far side.')}
+  ${step(4, 259.6, 'At the bottom, fold in the two small flaps, then tuck in the pink floor.')}
+  ${step(5, 269.6, 'Put your cards in. Fold in the two small flaps at the top and tuck in the lid.')}
+  <text x="105" y="287" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">RIJAL AL-FAJR</text>
+</svg>`;
+}
+
 // ---------- pages ----------
 const css = `
 @font-face { font-family: Fredoka; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 300 700; }
@@ -887,6 +1099,7 @@ svg { display: block; }
 .back .foot { flex: none; padding: 0 2.6mm 1.9mm; }
 .back .src { display: inline-flex; align-items: center; gap: 1.1mm; height: 4.2mm; padding: 0 2.1mm; border-radius: 2.1mm; background: #fff; border: .25mm solid var(--soft); color: var(--ink); font-size: 1.95mm; font-weight: 600; white-space: nowrap; }
 .back .care { margin-top: .7mm; font-size: 1.75mm; font-weight: 600; color: var(--ink); opacity: .85; }
+.back .next { display: flex; justify-content: center; align-items: center; gap: .9mm; height: 2.12mm; margin-top: .7mm; font-size: 1.95mm; line-height: 2.12mm; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .guide { color: #1d2760; font-size: 8.1pt; line-height: 1.32; }
 .guide h1 { font-size: 19pt; font-weight: 700; color: #1a2f9c; }
 .guide .g-sub { margin-top: 1mm; font-size: 9pt; font-weight: 600; color: #a80f57; }
@@ -914,6 +1127,40 @@ svg { display: block; }
 .guide .g-src { font-size: 7pt; font-weight: 600; color: #5d6692; }
 .guide .saw { font-family: Naskh; font-size: 1.1em; line-height: 0; }
 .guide em { font-style: normal; font-weight: 600; color: var(--ink); }
+.guide .g-quiz > p { margin-top: 1.4mm; font-size: 8.6pt; }
+.guide .g-quiz ol { margin: 1.2mm 0 0 5mm; columns: 2; column-gap: 8mm; font-size: 8.6pt; }
+.guide .g-quiz li { break-inside: avoid; padding-top: .9mm; }
+.letter { color: #1d2760; font-size: 10.6pt; line-height: 1.36; }
+.letter .l-top { position: absolute; left: 12mm; top: 12mm; width: 186mm; height: 44mm; border-radius: 6mm; overflow: hidden; background: linear-gradient(112deg, #1c3bc9, #5f7bff 55%, #ff5fa8); color: #fff; }
+.letter .l-stars { position: absolute; left: 0; top: 0; width: 186mm; height: 44mm; }
+.letter .l-title { position: absolute; left: 9mm; top: 6.6mm; }
+.letter .l-title p { font-size: 8.4pt; font-weight: 600; letter-spacing: .3mm; text-transform: uppercase; }
+.letter .l-title h1 { margin-top: .8mm; font-size: 28pt; font-weight: 700; line-height: 1.12; }
+.letter .l-title h2 { font-size: 13pt; font-weight: 600; }
+.letter .l-card { position: absolute; top: -22mm; width: 63mm; height: 88mm; border-radius: 3.2mm; overflow: hidden; }
+.letter .l-body { position: absolute; left: 14mm; top: 62mm; width: 182mm; }
+.letter .l-body b { color: #1a2f9c; }
+.letter .l-hi { margin-bottom: 1.4mm; font-size: 12.5pt; font-weight: 700; color: #a80f57; }
+.letter h3 { margin: 4.8mm 0 1.5mm; font-size: 13.5pt; font-weight: 700; color: #1a2f9c; }
+.letter .l-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin-top: 2.4mm; }
+.letter .l-three div { padding: 2.2mm 3mm 2.6mm; border-radius: 3mm; background: var(--tint); border: .3mm solid var(--soft); font-size: 10pt; }
+.letter .l-three b { display: block; font-size: 7.4pt; letter-spacing: .25mm; text-transform: uppercase; color: var(--ink); }
+.letter .l-three span { display: block; font-size: 12.5pt; font-weight: 700; color: var(--ink); }
+.letter .l-help { padding: 0; list-style: none; counter-reset: help; columns: 2; column-gap: 7mm; }
+.letter .l-help li { position: relative; break-inside: avoid; padding: 0 0 2.4mm 8mm; counter-increment: help; }
+.letter .l-help li::before { content: counter(help); position: absolute; left: 0; top: .3mm; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: #f23f95; color: #fff; text-align: center; font-size: 9pt; font-weight: 700; line-height: 5.6mm; }
+.letter .l-lessons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6mm 3mm; padding: 0; list-style: none; }
+.letter .l-lessons li { display: flex; align-items: center; gap: 1.9mm; font-size: 8pt; line-height: 1.2; color: #5d6692; }
+.letter .l-lessons svg { flex: none; width: 10mm; height: 10mm; border-radius: 50%; }
+.letter .l-lessons b { display: block; font-size: 9.2pt; }
+.letter .l-fill { display: flex; align-items: flex-end; gap: 2.5mm; margin-top: 6.5mm; font-weight: 600; color: #1a2f9c; }
+.letter .l-fill i { flex: 1; height: 5mm; border-bottom: .35mm solid #5f7bff; }
+.letter .l-foot { position: absolute; left: 0; right: 0; bottom: 7.5mm; text-align: center; font-size: 7pt; font-weight: 600; letter-spacing: .5mm; color: #1b3fae; opacity: .8; }
+.letter .saw { font-family: Naskh; font-size: 1.1em; line-height: 0; }
+.poster .bg { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
+.poster .p-card { position: absolute; width: 63mm; height: 88mm; }
+.poster .p-card i { position: absolute; left: 1.3mm; top: 2mm; width: 63mm; height: 88mm; border-radius: 3.2mm; background: #10186b; opacity: .3; }
+.poster .p-card div { position: absolute; left: 0; top: 0; width: 63mm; height: 88mm; border-radius: 3.2mm; overflow: hidden; }
 `;
 /** Short lines in the margin to cut by, and a faint line between the cards. */
 function marks() {
@@ -926,7 +1173,7 @@ function marks() {
   return `<svg class="marks" viewBox="0 0 210 297"><path d="${hair}" stroke="#d9ddec" stroke-width=".1" fill="none"/><path d="${d}" stroke="#5d6692" stroke-width=".18" fill="none"/></svg>`;
 }
 const sheet = (cards, tip) => `<div class="sheet"><div class="tip">${esc(tip)}</div><div class="grid">${cards.join('')}</div>${marks()}</div>`;
-const doc = (body) => `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
+const doc = (body) => `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${SHADE_DEFS}${body}</body></html>`;
 const HOW = 'print at 100% (no “fit to page”) on thick white card, then cut along the marks';
 const FLIP = 'print on the other side of that sheet, turning the paper over on its long edge';
 /** A page of backs for a page of fronts. The rows are turned around, so each back lands behind its own front. */
@@ -1030,6 +1277,9 @@ async function main() {
 
   await pdf(chart(), `${slug}-40-days-collector-chart.pdf`);
   await pdf(certificate(), `${slug}-40-days-certificate.pdf`);
+  await pdf(letter(), `${slug}-40-days-parent-letter.pdf`);
+  await pdf(poster(), `${slug}-40-days-poster.pdf`);
+  await pdf(box(), `${slug}-40-days-card-box.pdf`);
   await pdf(`<style>@page { margin: 13mm 12mm 12mm; }</style>${guide()}`, `${slug}-40-days-lesson-guide.pdf`);
 
   // Pictures: every front and back on its own, and all forty together.
@@ -1063,4 +1313,4 @@ async function main() {
 
 // Run as a program, this makes the files. Required from another script, it lends out its parts.
 if (require.main === module) main();
-else module.exports = { mosque, DAYS, CARDS, LESSONS, FINALE, KINDS, SKIES, GRAND, ART, lessonOf, labelOf, tierOf, card, back, chart, certificate, guide, css, doc, sheet, backSheet, fit, measure, draw, seeded, starPath, heartPath, sparklePath, face, P, C, E, R, L, T };
+else module.exports = { mosque, DAYS, CARDS, LESSONS, FINALE, KINDS, SKIES, GRAND, ART, lessonOf, labelOf, tierOf, card, back, chart, certificate, letter, poster, box, guide, css, doc, sheet, backSheet, fit, measure, draw, seeded, starPath, heartPath, sparklePath, face, P, C, E, R, L, T };
