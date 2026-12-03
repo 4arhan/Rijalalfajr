@@ -58,6 +58,7 @@ interface Preview {
 interface Result {
   mosque: { id: string; name: string };
   date: string;
+  practice?: boolean;
   results: { striverId: string; name: string; fresh: boolean; streak: number; best: number; reached?: { kind: string; value: number }[] }[];
 }
 
@@ -128,7 +129,7 @@ export function CheckinPage() {
         <section className="card empty">
           <span className="icon" style={{ margin: '0 auto 10px' }}><Clock size={20} /></span>
           <b>{t('Check-in is closed right now')}</b>
-          {t('It opens around Fajr. Next: {day} at {time} your time.', { day: niceDate(win.date, { weekday: 'long' }), time: timeIn(win.opens, Intl.DateTimeFormat().resolvedOptions().timeZone) })}
+          {t('Check-in is open only around Fajr.')}{' '}{t('Next: {day} at {time} your time.', { day: niceDate(win.date, { weekday: 'long' }), time: timeIn(win.opens, Intl.DateTimeFormat().resolvedOptions().timeZone) })}
           <p className="small" style={{ marginTop: 10 }}>{t('Are you the admin? Turn on practice mode in the mosque settings to try it now.')}</p>
         </section>
       ) : !me ? (
@@ -138,7 +139,7 @@ export function CheckinPage() {
         </>
       ) : (
         <>
-          {preview.practice && <div className="note">{t('Practice mode is on for this mosque, so check-in works at any time.')}</div>}
+          {preview.practice && <div className="note">{t('Practice mode: you can try the steps now. Outside Fajr nothing is recorded.')}</div>}
           {!single && picked && (
             <section className="card">
               <Eyebrow>{t('Who is here?')}</Eyebrow>
@@ -179,6 +180,7 @@ function Done({ result }: { result: Result }) {
         <div className="done-mark"><Check size={44} strokeWidth={2.6} /></div>
         <h2 style={{ fontSize: 24, fontWeight: 750 }}>{anyFresh ? t('Fajr checked in') : t('Already checked in today')}</h2>
         <p className="muted" style={{ marginTop: 4 }}>{result.mosque.name}</p>
+        {result.practice && <div className="note" style={{ marginTop: 12 }}>{t('Practice mode: nothing was recorded.')}</div>}
         <div className="stats" style={{ gridTemplateColumns: '1fr 1fr', textAlign: 'left' }}>
           <div><label>{t('Streak')}</label><b className="num">{plural(first.streak, 'day')}</b></div>
           <div><label>{t('Best')}</label><b className="num">{plural(first.best, 'day')}</b></div>

@@ -6,6 +6,8 @@ export interface Tick {
   striverId: string;
   date: string;
   present: boolean;
+  /** When the tick was made. The server counts it only if check-in was open at that moment. */
+  at?: string;
 }
 
 const KEY = 'raf.ticks';
@@ -33,7 +35,7 @@ export async function sendTicks(mosqueId: string): Promise<{ sent: number; left:
   let refused = 0;
   for (const tick of pendingTicks(mosqueId)) {
     try {
-      await api(`/mosques/${mosqueId}/mark`, { body: { striverId: tick.striverId, date: tick.date, present: tick.present } });
+      await api(`/mosques/${mosqueId}/mark`, { body: { striverId: tick.striverId, date: tick.date, present: tick.present, ...(tick.present && tick.at ? { at: tick.at } : {}) } });
       sent++;
     } catch (e) {
       if (e instanceof ApiError && e.code === 'offline') break;

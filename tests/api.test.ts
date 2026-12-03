@@ -45,7 +45,7 @@ let mosqueId: string;
 beforeAll(async () => {
   // Set TEST_DATABASE_URL to run the same tests against a real, empty Postgres database.
   db = process.env.TEST_DATABASE_URL ? await openDb({ url: process.env.TEST_DATABASE_URL }) : await openDb({ memory: true });
-  app = createApp({ db: async () => db, now: () => now, ownerEmails: ['owner@example.com'] });
+  app = createApp({ db: async () => db, now: () => now, ownerEmails: ['owner@example.com'], cache: false });
   admin = await signup('admin@example.com', 'Imam Yusuf');
   ali = await signup('ali@example.com', 'Ali');
   const m = await call('POST', '/mosques', { token: admin.token, body: { name: 'East London Masjid', city: 'London', country: 'United Kingdom', ...LONDON } });
@@ -146,9 +146,46 @@ describe('check-in', () => {
     const r = await call('POST', '/checkin', { token: zaid.token, body: { code: s.code, striverIds: [zaid.self] } });
     expect(r.json.error.code).toBe('closed');
     expect(r.json.error.opens).toBe(fajrWindow(timing, addDays(DAY, 1)).opens.toISOString());
+    // Practice mode lets the steps be tried at any hour, and records nothing.
     await call('PATCH', `/mosques/${mosqueId}`, { token: admin.token, body: { practice: true } });
-    expect((await call('POST', '/checkin', { token: zaid.token, body: { code: s.code, striverIds: [zaid.self] } })).status).toBe(200);
+    const pre = await call('POST', '/checkin/preview', { body: { code: s.posterCode } });
+    expect(pre.json).toMatchObject({ practice: true, needsLocation: false });
+    const rehearsal = await call('POST', '/checkin', { token: zaid.token, body: { code: s.code, striverIds: [zaid.self] } });
+    expect(rehearsal.status).toBe(200);
+    expect(rehearsal.json.practice).toBe(true);
+    expect((await call('GET', `/strivers/${zaid.self}/stats`, { token: zaid.token })).json.total).toBe(0);
+    // The attendance list follows the same rule.
+    const tick = await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: zaid.self } });
+    expect(tick.json).toMatchObject({ practice: true, fresh: false });
     await call('PATCH', `/mosques/${mosqueId}`, { token: admin.token, body: { practice: false } });
+    expect((await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: zaid.self } })).json.error.code).toBe('closed');
+    expect((await call('GET', `/strivers/${zaid.self}/stats`, { token: zaid.token })).json.total).toBe(0);
+    now = saved;
+  });
+
+  it('follows the Fajr time the mosque sets, to the minute', async () => {
+    const saved = now;
+    const late = await signup('late@example.com', 'Late Comer');
+    // The mosque says Fajr is at 06:10, and check-in opens 30 minutes before: 05:40 in London.
+    await call('PATCH', `/mosques/${mosqueId}`, { token: admin.token, body: { fajrTime: '06:10' } });
+    const at = (hhmm: string) => new Date(`${DAY}T${hhmm}:00Z`);
+    const attempt = async (when: Date) => {
+      now = when;
+      const s = await screenCode(admin.token, mosqueId);
+      return call('POST', '/checkin', { token: late.token, body: { code: s.code, striverIds: [late.self] } });
+    };
+    expect((await attempt(at('05:39'))).json.error.code).toBe('closed');
+    expect((await attempt(at('00:30'))).json.error.code).toBe('closed');
+    expect((await attempt(new Date(win.sunrise.getTime() + 60000))).json.error.code).toBe('closed');
+    expect((await attempt(at('12:00'))).json.error.code).toBe('closed');
+    const ok = await attempt(at('05:41'));
+    expect(ok.status).toBe(200);
+    expect(ok.json).toMatchObject({ date: DAY, practice: false });
+    expect(ok.json.results[0].fresh).toBe(true);
+    // Times that would never open are refused.
+    expect((await call('PATCH', `/mosques/${mosqueId}`, { token: admin.token, body: { fajrTime: '23:00' } })).status).toBe(400);
+    expect((await call('PATCH', `/mosques/${mosqueId}`, { token: admin.token, body: { fajrTime: '06:10', iqamahTime: '05:00' } })).status).toBe(400);
+    await call('PATCH', `/mosques/${mosqueId}`, { token: admin.token, body: { fajrTime: null, iqamahTime: null } });
     now = saved;
   });
 
@@ -198,10 +235,22 @@ describe('attendance list', () => {
     expect(after.json.people.find((p: any) => p.id === add.json.id).present).toBe(false);
   });
 
-  it('allows two days of backfill and nothing in the future', async () => {
-    expect((await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: kidId, date: addDays(DAY, -2) } })).status).toBe(200);
-    expect((await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: kidId, date: addDays(DAY, -3) } })).json.error.code).toBe('bad_date');
-    expect((await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: kidId, date: addDays(DAY, 1) } })).json.error.code).toBe('bad_date');
+  it('ticks a name only while check-in is open, and takes a late tick only if it was made then', async () => {
+    const mark = (body: object) => call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: kidId, ...body } });
+    // Another day cannot be filled in afterwards.
+    expect((await mark({ date: addDays(DAY, -2) })).json.error.code).toBe('closed');
+    expect((await mark({ date: addDays(DAY, 1) })).json.error.code).toBe('closed');
+    // A tick made with no signal says when it was made. Inside that morning's Fajr it counts.
+    const then = fajrWindow(timing, addDays(DAY, -2));
+    const sent = await mark({ date: addDays(DAY, -2), at: new Date(then.fajr.getTime() + 10 * 60000).toISOString() });
+    expect(sent.status).toBe(200);
+    expect(sent.json).toMatchObject({ date: addDays(DAY, -2), fresh: true });
+    // Made at midday, made in the future, or made too long ago: refused.
+    expect((await mark({ date: addDays(DAY, -1), at: new Date(then.sunrise.getTime() + 86400000 + 4 * 3600000).toISOString() })).json.error.code).toBe('closed');
+    expect((await mark({ at: new Date(now.getTime() + 3600000).toISOString() })).json.error.code).toBe('bad_date');
+    expect((await mark({ at: new Date(now.getTime() - 5 * 86400000).toISOString() })).json.error.code).toBe('bad_date');
+    // A tick can still be taken back for the last two days.
+    expect((await mark({ date: addDays(DAY, -3), present: false })).json.error.code).toBe('bad_date');
   });
 
   it('exports attendance as CSV for staff only', async () => {
@@ -361,7 +410,8 @@ describe('more ways to take part', () => {
 
   it('keeps a streak through a day the mosque excused', async () => {
     kid = (await call('POST', `/mosques/${mosqueId}/roster`, { token: admin.token, body: { name: 'Sami Khan', grp: 'kids' } })).json.id;
-    await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: kid, date: addDays(today, -2) } });
+    const before = fajrWindow(timing, addDays(today, -2));
+    await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: kid, date: addDays(today, -2), at: new Date(before.fajr.getTime() + 60000).toISOString() } });
     await call('POST', `/mosques/${mosqueId}/mark`, { token: admin.token, body: { striverId: kid, date: today } });
     expect((await stats(kid)).streak).toBe(1);
     expect((await call('POST', `/mosques/${mosqueId}/excuse`, { token: admin.token, body: { striverId: kid, date: addDays(today, -1), excused: true } })).status).toBe(200);

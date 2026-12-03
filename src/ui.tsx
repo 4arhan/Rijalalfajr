@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Crown, Flame, UserRound } from 'lucide-react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
-import { api, ApiError, getToken, setToken, type Me, type Standing } from './api';
+import { api, ApiError, forgetShown, getToken, setToken, type Me, type Standing } from './api';
 import { initials, plural, showName } from './lib/util';
 import { t } from './lib/i18n';
 
@@ -22,9 +22,20 @@ export const useSession = () => useContext(SessionCtx);
 /** For screens behind sign-in, where the account is always loaded. */
 export const useMe = () => useContext(SessionCtx).me!;
 
+/** The account as it was last time, so the app opens at once and checks with the server after. */
+function savedMe(): Me | null {
+  if (!getToken()) return null;
+  try {
+    const m = JSON.parse(localStorage.getItem('raf.me') ?? 'null') as Me | null;
+    return m?.user && Array.isArray(m.strivers) && m.strivers.length ? m : null;
+  } catch {
+    return null;
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [me, setMe] = useState<Me | null>(null);
-  const [ready, setReady] = useState(false);
+  const [me, setMe] = useState<Me | null>(savedMe);
+  const [ready, setReady] = useState(() => !getToken() || !!savedMe());
   const reload = useCallback(async () => {
     if (!getToken()) {
       setMe(null);
@@ -38,6 +49,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         setToken(null);
+        localStorage.removeItem('raf.me');
+        forgetShown();
         setMe(null);
       } else if (e instanceof ApiError && e.code === 'offline') {
         // No signal: carry on as the account that was last signed in on this phone.
@@ -56,6 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (token: string) => {
       setToken(token);
+      forgetShown();
       await reload();
     },
     [reload],
@@ -63,6 +77,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     api('/auth/logout', { method: 'POST' }).catch(() => {});
     localStorage.removeItem('raf.me');
+    forgetShown();
     setToken(null);
     setMe(null);
   }, []);

@@ -123,7 +123,7 @@ export function MosqueSettings() {
         </div>
         <Field label={t('Closes, minutes after sunrise')} hint={t('0 closes check-in at sunrise. Use a negative number to close earlier.')}><input {...num('closeAfterSunriseMin')} min={-60} max={120} /></Field>
         <Field label={t('Daily goal')} hint={t('How many people you hope to see at Fajr. 0 hides the goal.')}><input {...num('dailyGoal')} min={0} /></Field>
-        <Switch label={t('Practice mode')} hint={t('Check-in works at any time and from anywhere, so you can try it. The mosque stays off the world leaderboard while this is on.')} checked={f.practice} onChange={(v) => set('practice', v)} />
+        <Switch label={t('Practice mode')} hint={t('Try the check-in steps at any hour. Nothing is recorded outside Fajr, and the mosque stays off the world leaderboard while this is on.')} checked={f.practice} onChange={(v) => set('practice', v)} />
       </section>
 
       <section className="card form">

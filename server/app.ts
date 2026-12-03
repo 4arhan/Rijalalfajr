@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { NoDatabaseError, type Db } from './db.js';
+import { RateLimiter, TtlCache } from './cache.js';
 import {
   CALC_METHODS,
   addDays,
@@ -47,12 +48,20 @@ export interface AppOptions {
   db: () => Promise<Db>;
   now?: () => Date;
   ownerEmails?: string[];
+  /** Set to false to work everything out afresh on every request (the tests do). */
+  cache?: boolean;
 }
 
 interface User {
   id: string;
   email: string;
   name: string;
+}
+
+/** What the owner can switch for the whole app. Kept in the meta table. */
+interface AppSettings {
+  notice: string;
+  signupsOpen: boolean;
 }
 
 interface MosqueRow extends MosqueTiming {
@@ -79,7 +88,7 @@ type C = Context<Env>;
 
 class HttpError extends Error {
   constructor(
-    public status: 400 | 401 | 403 | 404 | 409 | 429,
+    public status: 400 | 401 | 403 | 404 | 409 | 429 | 503,
     public code: string,
     message: string,
     public extra?: Record<string, unknown>,
@@ -98,6 +107,15 @@ const AWAKE_HOURS = 5;
 /** A regular is someone who came this often in the month before they stopped. */
 const REGULAR_DAYS = 6;
 const MISSED_DAYS = 3;
+/** How long answers are kept in memory. Short, so nothing looks stale for long. */
+const TTL = { session: 30_000, board: 20_000, world: 60_000, settings: 30_000, thanks: 60_000 };
+/** A tick made with no signal can be sent this long after it was made. */
+const OFFLINE_TICK_DAYS = 3;
+
+/** The age groups, from an age. */
+export function groupForAge(age: number): Group {
+  return age < 12 ? 'kids' : age < 18 ? 'youth' : 'adults';
+}
 
 const name = z.string().trim().min(1).max(60);
 const grp = z.enum(GROUPS);
@@ -168,10 +186,38 @@ export function createApp(opts: AppOptions) {
     (opts.ownerEmails ?? (process.env.OWNER_EMAILS ?? '').split(',')).map((e) => e.trim().toLowerCase()).filter(Boolean),
   );
   const isOwner = (u: User | null) => !!u && owners.has(u.email);
+  const cache = new TtlCache();
+  const ttl = (kind: keyof typeof TTL) => (opts.cache === false ? 0 : TTL[kind]);
+  const limiter = new RateLimiter();
+  const started = Date.now();
+
+  /** The caller's address, as the host reports it. Only used to slow down guessing. */
+  const clientIp = (c: C) => (c.req.header('x-real-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0] ?? 'local').trim();
+
+  function throttle(key: string, limit: number, windowMs: number) {
+    const wait = limiter.blockedFor(key, limit, windowMs);
+    if (wait) throw new HttpError(429, 'slow_down', 'Too many tries. Please wait a few minutes and try again.', { retryAfterSec: wait });
+  }
+
+  async function settings(db: Db): Promise<AppSettings> {
+    return cache.get('settings', ttl('settings'), async () => {
+      const rows = await db.query<{ key: string; value: string }>(`select key, value from meta where key in ('notice', 'signups')`);
+      const get = (k: string) => rows.find((r) => r.key === k)?.value;
+      return { notice: get('notice') ?? '', signupsOpen: get('signups') !== 'closed' };
+    });
+  }
 
   app.onError((err, c) => {
     if (err instanceof HttpError) {
       return c.json({ error: { code: err.code, message: err.message, ...err.extra } }, err.status);
+    }
+    // Two requests raced to make the same thing (a double tap, usually). The first one won.
+    if ((err as { code?: string }).code === '23505') {
+      return c.json({ error: { code: 'conflict', message: 'That has already been done. Refresh and try again.' } }, 409);
+    }
+    // The row this pointed at was deleted a moment ago.
+    if ((err as { code?: string }).code === '23503') {
+      return c.json({ error: { code: 'not_found', message: 'That is no longer there. Refresh and try again.' } }, 404);
     }
     if (err instanceof NoDatabaseError || (err as Error).name === 'NoDatabaseError') {
       // Enough to see why from outside, without giving anything away: which build this is,
@@ -198,15 +244,31 @@ export function createApp(opts: AppOptions) {
     c.set('user', null);
     const token = c.req.header('authorization')?.replace(/^Bearer\s+/i, '');
     if (token) {
-      const [u] = await db.query<User>(
-        `select u.id, u.email, u.name from sessions s join users u on u.id = s.user_id
-         where s.token_hash = $1 and s.expires_at > now()`,
-        [sha256(token)],
+      // Every signed-in request starts here, so the answer is kept for a few seconds.
+      const hash = sha256(token);
+      const u = await cache.get<User | null>(
+        `session:${hash}`,
+        ttl('session'),
+        async () => {
+          const [row] = await db.query<User>(
+            `select u.id, u.email, u.name from sessions s join users u on u.id = s.user_id
+             where s.token_hash = $1 and s.expires_at > now()`,
+            [hash],
+          );
+          return row ?? null;
+        },
+        ['sessions'],
       );
       if (u) c.set('user', u);
+      else cache.delete(`session:${hash}`);
     }
     await next();
+    // Answers are personal unless a route says otherwise.
+    if (!c.res.headers.has('cache-control')) c.header('cache-control', 'private, no-store');
   });
+
+  /** Forget what is remembered about a user's sessions, after a sign-out or a new password. */
+  const forgetSessions = () => cache.invalidate('sessions');
 
   // ---------- helpers ----------
 
@@ -310,33 +372,49 @@ export function createApp(opts: AppOptions) {
       anonymous: boolean;
       card_code: string;
       weekly_goal: number;
+      birth_year: number | null;
     }>(
-      `select id, name, grp, user_id, home_mosque_id, squad_id, anonymous, card_code, weekly_goal from strivers
+      `select id, name, grp, user_id, home_mosque_id, squad_id, anonymous, card_code, weekly_goal, birth_year from strivers
        where user_id = $1 or guardian_user_id = $1 order by (user_id is null), created_at`,
       [userId],
     );
   }
 
-  async function homeBoard(db: Db, mosqueIds: string[], from: string, to: string, hostOnly: boolean, today: string) {
-    if (!mosqueIds.length) return [];
-    const strivers = await db.query<StriverRow>(
-      `select id, name, grp, anonymous, squad_id from strivers where home_mosque_id = any($1)`,
-      [mosqueIds],
+  /**
+   * The ranking of the members of one or more mosques. It is the heaviest thing the app
+   * works out and many people ask for the same one, so it is kept for a few seconds and
+   * dropped as soon as someone at that mosque checks in.
+   */
+  function homeBoard(db: Db, mosqueIds: string[], from: string, to: string, hostOnly: boolean, today: string): Promise<Standing[]> {
+    if (!mosqueIds.length) return Promise.resolve([]);
+    const ids = [...mosqueIds].sort();
+    return cache.get(
+      `board:${ids.join(',')}:${from}:${to}:${hostOnly}:${today}`,
+      ttl('board'),
+      async () => {
+        const [strivers, checkins, ex] = await Promise.all([
+          db.query<StriverRow>(`select id, name, grp, anonymous, squad_id from strivers where home_mosque_id = any($1)`, [ids]),
+          db.query<CheckinRow>(
+            `select c.striver_id, c.fajr_date, c.offset_sec from checkins c
+             join strivers s on s.id = c.striver_id
+             where s.home_mosque_id = any($1) and c.fajr_date between $2 and $3
+               and ($4::boolean = false or c.mosque_id = any($1))`,
+            [ids, from, to, hostOnly],
+          ),
+          db.query<{ striver_id: string; fajr_date: string }>(
+            `select e.striver_id, e.fajr_date from excuses e join strivers s on s.id = e.striver_id
+             where s.home_mosque_id = any($1) and e.fajr_date between $2 and $3`,
+            [ids, from, to],
+          ),
+        ]);
+        return standings(strivers, checkins, today, excusedMap(ex));
+      },
+      ids.map((id) => `mosque:${id}`),
     );
-    const checkins = await db.query<CheckinRow>(
-      `select c.striver_id, c.fajr_date, c.offset_sec from checkins c
-       join strivers s on s.id = c.striver_id
-       where s.home_mosque_id = any($1) and c.fajr_date between $2 and $3
-         and ($4::boolean = false or c.mosque_id = any($1))`,
-      [mosqueIds, from, to, hostOnly],
-    );
-    const ex = await db.query<{ striver_id: string; fajr_date: string }>(
-      `select e.striver_id, e.fajr_date from excuses e join strivers s on s.id = e.striver_id
-       where s.home_mosque_id = any($1) and e.fajr_date between $2 and $3`,
-      [mosqueIds, from, to],
-    );
-    return standings(strivers, checkins, today, excusedMap(ex));
   }
+
+  /** Something changed at these mosques: their rankings are worked out afresh. */
+  const touched = (...mosqueIds: (string | null | undefined)[]) => cache.invalidate(...mosqueIds.map((id) => (id ? `mosque:${id}` : null)));
 
   function excusedMap(rows: { striver_id: string; fajr_date: string }[]) {
     const map = new Map<string, Set<string>>();
@@ -359,10 +437,14 @@ export function createApp(opts: AppOptions) {
     return { from: addDays(today, -29), to: today, days: 30 };
   }
 
-  async function insertCheckin(
+  /**
+   * Record a Fajr for one or more people in a single statement. Someone already checked
+   * in that day is left as they are. Returns the ids that were new.
+   */
+  async function insertCheckins(
     db: Db,
+    striverIds: string[],
     v: {
-      striverId: string;
       mosque: MosqueRow;
       date: string;
       method: 'qr' | 'poster' | 'list' | 'card';
@@ -372,51 +454,72 @@ export function createApp(opts: AppOptions) {
       device?: string | null;
       at: Date;
     },
-  ): Promise<boolean> {
-    const rows = await db.query(
-      `insert into checkins (id, striver_id, mosque_id, fajr_date, at, method, by_user_id, offset_sec, distance_m, device)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict (striver_id, fajr_date) do nothing returning id`,
-      [newId(), v.striverId, v.mosque.id, v.date, v.at, v.method, v.byUserId, v.offsetSec, v.distanceM ?? null, v.device ?? null],
+  ): Promise<Set<string>> {
+    const rows = await db.query<{ striver_id: string }>(
+      `with ins as (
+         insert into checkins (id, striver_id, mosque_id, fajr_date, at, method, by_user_id, offset_sec, distance_m, device)
+         select u.id, u.sid, $3, $4, $5, $6, $7, $8, $9, $10 from unnest($1::text[], $2::text[]) as u(id, sid)
+         on conflict (striver_id, fajr_date) do nothing returning striver_id
+       ), home as (
+         -- A first check-in anywhere gives the striver a home mosque.
+         update strivers set home_mosque_id = $3 where id = any($2::text[]) and home_mosque_id is null
+       )
+       select striver_id from ins`,
+      [striverIds.map(() => newId()), striverIds, v.mosque.id, v.date, v.at, v.method, v.byUserId, v.offsetSec, v.distanceM ?? null, v.device ?? null],
     );
-    // A first check-in anywhere gives the striver a home mosque.
-    await db.query(`update strivers set home_mosque_id = $2 where id = $1 and home_mosque_id is null`, [v.striverId, v.mosque.id]);
-    return rows.length > 0;
+    touched(v.mosque.id);
+    return new Set(rows.map((r) => r.striver_id));
   }
 
   /**
    * After a Fajr is recorded or a day excused: the streak, and anything reached for the
    * first time. Forty in a row is what puts a name on the mosque's roll of honour.
+   * Works for a whole family at once, in the same few look-ups as for one person.
    */
-  async function afterCheckin(db: Db, striverId: string, today: string) {
-    const rows = await db.query<{ fajr_date: string }>(`select fajr_date from checkins where striver_id = $1`, [striverId]);
-    const ex = await db.query<{ fajr_date: string }>(`select fajr_date from excuses where striver_id = $1`, [striverId]);
-    const st = streaks(
-      rows.map((r) => r.fajr_date),
-      today,
-      new Set(ex.map((r) => r.fajr_date)),
-    );
-    const have = await db.query<{ kind: string; value: number }>(`select kind, value from milestones where striver_id = $1`, [striverId]);
-    const has = (kind: string, value: number) => have.some((h) => h.kind === kind && h.value === value);
-    const reached: { kind: 'streak' | 'total'; value: number }[] = [];
-    // Only the highest mark passed, so two runs joined by a late tick announce one thing.
-    const top = [...STREAK_MARKS].reverse().find((m) => m <= st.current);
-    if (top && !has('streak', top)) reached.push({ kind: 'streak', value: top });
-    if (TOTAL_MARKS.includes(rows.length) && !has('total', rows.length)) reached.push({ kind: 'total', value: rows.length });
-    for (const r of reached) {
+  async function afterCheckins(db: Db, striverIds: string[], today: string) {
+    const out = new Map<string, { current: number; best: number; reached: { kind: 'streak' | 'total'; value: number }[] }>();
+    if (!striverIds.length) return out;
+    const [rows, ex, have] = await Promise.all([
+      db.query<{ striver_id: string; fajr_date: string }>(`select striver_id, fajr_date from checkins where striver_id = any($1)`, [striverIds]),
+      db.query<{ striver_id: string; fajr_date: string }>(`select striver_id, fajr_date from excuses where striver_id = any($1)`, [striverIds]),
+      db.query<{ striver_id: string; kind: string; value: number }>(`select striver_id, kind, value from milestones where striver_id = any($1)`, [striverIds]),
+    ]);
+    const excused = excusedMap(ex);
+    const fresh: { id: string; striverId: string; kind: 'streak' | 'total'; value: number }[] = [];
+    for (const sid of striverIds) {
+      const dates = rows.filter((r) => r.striver_id === sid).map((r) => r.fajr_date);
+      const st = streaks(dates, today, excused.get(sid));
+      const has = (kind: string, value: number) => have.some((h) => h.striver_id === sid && h.kind === kind && h.value === value);
+      const reached: { kind: 'streak' | 'total'; value: number }[] = [];
+      // Only the highest mark passed, so two runs joined by a late tick announce one thing.
+      const top = [...STREAK_MARKS].reverse().find((m) => m <= st.current);
+      if (top && !has('streak', top)) reached.push({ kind: 'streak', value: top });
+      if (TOTAL_MARKS.includes(dates.length) && !has('total', dates.length)) reached.push({ kind: 'total', value: dates.length });
+      for (const r of reached) fresh.push({ id: newId(), striverId: sid, ...r });
+      out.set(sid, { current: st.current, best: st.best, reached });
+    }
+    if (fresh.length) {
       await db.query(
         `insert into milestones (id, striver_id, mosque_id, kind, value, fajr_date)
-         select $1, s.id, s.home_mosque_id, $3, $4, $5 from strivers s where s.id = $2
+         select u.id, s.id, s.home_mosque_id, u.kind, u.value, $5
+         from unnest($1::text[], $2::text[], $3::text[], $4::int[]) as u(id, sid, kind, value) join strivers s on s.id = u.sid
          on conflict (striver_id, kind, value) do nothing`,
-        [newId(), striverId, r.kind, r.value, today],
+        [fresh.map((f) => f.id), fresh.map((f) => f.striverId), fresh.map((f) => f.kind), fresh.map((f) => f.value), today],
       );
     }
-    return { current: st.current, best: st.best, reached };
+    return out;
+  }
+
+  async function afterCheckin(db: Db, striverId: string, today: string) {
+    return (await afterCheckins(db, [striverId], today)).get(striverId)!;
   }
 
   /** A tick taken back can undo a milestone it had just made. */
   async function pruneMilestones(db: Db, striverId: string, today: string) {
-    const rows = await db.query<{ fajr_date: string }>(`select fajr_date from checkins where striver_id = $1`, [striverId]);
-    const ex = await db.query<{ fajr_date: string }>(`select fajr_date from excuses where striver_id = $1`, [striverId]);
+    const [rows, ex] = await Promise.all([
+      db.query<{ fajr_date: string }>(`select fajr_date from checkins where striver_id = $1`, [striverId]),
+      db.query<{ fajr_date: string }>(`select fajr_date from excuses where striver_id = $1`, [striverId]),
+    ]);
     const best = streaks(rows.map((r) => r.fajr_date), today, new Set(ex.map((r) => r.fajr_date))).best;
     await db.query(
       `delete from milestones where striver_id = $1 and ((kind = 'streak' and value > $2) or (kind = 'total' and value > $3))`,
@@ -426,76 +529,115 @@ export function createApp(opts: AppOptions) {
 
   // ---------- accounts ----------
 
+  const ageField = z.number().int().min(4, 'Enter an age from 4 to 110').max(110, 'Enter an age from 4 to 110');
+
   app.post('/auth/signup', async (c) => {
     const v = await body(
       c,
       z.object({
-        email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(8).max(200), name, grp: grp.default('adults'),
+        email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(8).max(200), name,
+        // The app asks for an age and works the group out from it. A copy of the app
+        // saved on a phone before this was added still sends the group alone.
+        age: ageField.optional(), grp: grp.optional(),
         inviteCode: z.string().trim().max(20).optional(),
       }),
     );
     const db = c.get('db');
-    const [taken] = await db.query(`select 1 from users where email = $1`, [v.email]);
+    const now = c.get('now');
+    // A whole mosque can sign up from one Wi-Fi address on its first morning, so this is generous.
+    const ipKey = `signup:${clientIp(c)}`;
+    throttle(ipKey, 120, 10 * 60_000);
+    limiter.hit(ipKey);
+    if (!(await settings(db)).signupsOpen) throw new HttpError(403, 'signups_closed', 'New accounts are paused for the moment. Please try again later.');
+    const group = v.age !== undefined ? groupForAge(v.age) : (v.grp ?? 'adults');
+    const birthYear = v.age !== undefined ? now.getUTCFullYear() - v.age : null;
+    const [[taken], [inviter], passHash] = await Promise.all([
+      db.query(`select 1 from users where email = $1`, [v.email]),
+      // Invited by a friend: start at their mosque, as their buddy.
+      v.inviteCode
+        ? db.query<{ id: string; home_mosque_id: string | null }>(
+            `select s.id, s.home_mosque_id from strivers s join users u on u.id = s.user_id where u.invite_code = $1`,
+            [v.inviteCode.toUpperCase()],
+          )
+        : Promise.resolve([]),
+      hashPassword(v.password),
+    ]);
     if (taken) throw new HttpError(409, 'email_taken', 'An account with this email already exists. Sign in instead.');
     const id = newId();
-    await db.query(`insert into users (id, email, pass_hash, name, invite_code) values ($1,$2,$3,$4,$5)`, [
-      id,
-      v.email,
-      await hashPassword(v.password),
-      v.name,
-      newCode(8),
-    ]);
-    // Invited by a friend: start at their mosque, as their buddy.
-    const [inviter] = v.inviteCode
-      ? await db.query<{ id: string; home_mosque_id: string | null }>(
-          `select s.id, s.home_mosque_id from strivers s join users u on u.id = s.user_id where u.invite_code = $1`,
-          [v.inviteCode.toUpperCase()],
-        )
-      : [];
     const sid = newId();
-    await db.query(`insert into strivers (id, name, grp, user_id, card_code, invited_by, home_mosque_id) values ($1,$2,$3,$4,$5,$6,$7)`, [
-      sid,
-      v.name,
-      v.grp,
-      id,
-      newId(14),
-      inviter?.id ?? null,
-      inviter?.home_mosque_id ?? null,
-    ]);
-    if (inviter) await db.query(`insert into buddies (a, b) values ($1,$2), ($2,$1) on conflict do nothing`, [sid, inviter.id]);
-    return c.json({ token: await createSession(db, id) });
+    const token = newId(40);
+    try {
+      // The account, its person and its session are made together or not at all.
+      await db.tx(async (t) => {
+        await t.query(`insert into users (id, email, pass_hash, name, invite_code) values ($1,$2,$3,$4,$5)`, [id, v.email, passHash, v.name, newCode(8)]);
+        await t.query(
+          `insert into strivers (id, name, grp, user_id, card_code, invited_by, home_mosque_id, birth_year) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [sid, v.name, group, id, newId(14), inviter?.id ?? null, inviter?.home_mosque_id ?? null, birthYear],
+        );
+        if (inviter) await t.query(`insert into buddies (a, b) values ($1,$2), ($2,$1) on conflict do nothing`, [sid, inviter.id]);
+        await t.query(`insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + $3::interval)`, [sha256(token), id, `${SESSION_DAYS} days`]);
+      });
+    } catch (e) {
+      // Two taps on the button: the second finds the email taken by the first.
+      if ((e as { code?: string }).code === '23505') throw new HttpError(409, 'email_taken', 'An account with this email already exists. Sign in instead.');
+      throw e;
+    }
+    touched(inviter?.home_mosque_id);
+    return c.json({ token });
   });
 
   app.post('/auth/login', async (c) => {
-    const v = await body(c, z.object({ email: z.string().trim().toLowerCase(), password: z.string() }));
+    const v = await body(c, z.object({ email: z.string().trim().toLowerCase().max(200), password: z.string().max(200) }));
     const db = c.get('db');
+    // Ten wrong passwords for one account, or many from one address, and it has to wait.
+    const emailKey = `login:${v.email}`;
+    const ipKey = `login-ip:${clientIp(c)}`;
+    throttle(emailKey, 10, 15 * 60_000);
+    throttle(ipKey, 200, 15 * 60_000);
     const [u] = await db.query<{ id: string; pass_hash: string }>(`select id, pass_hash from users where email = $1`, [v.email]);
     if (!u || !(await verifyPassword(v.password, u.pass_hash))) {
+      limiter.hit(emailKey);
+      limiter.hit(ipKey);
       throw new HttpError(401, 'bad_login', 'That email and password do not match.');
     }
+    limiter.reset(emailKey);
+    // Now and then, clear out sessions that have run out.
+    if (Math.random() < 0.02) db.query(`delete from sessions where expires_at < now()`).catch(() => {});
     return c.json({ token: await createSession(db, u.id) });
   });
 
   app.post('/auth/logout', async (c) => {
     const token = c.req.header('authorization')?.replace(/^Bearer\s+/i, '');
-    if (token) await c.get('db').query(`delete from sessions where token_hash = $1`, [sha256(token)]);
+    if (token) {
+      cache.delete(`session:${sha256(token)}`);
+      await c.get('db').query(`delete from sessions where token_hash = $1`, [sha256(token)]);
+    }
     return c.json({ ok: true });
   });
 
   app.get('/me', async (c) => {
     const u = need(c);
     const db = c.get('db');
-    const strivers = await myStrivers(db, u.id);
-    const staff = await db.query<{ id: string; name: string; role: string }>(
-      `select m.id, m.name, s.role from mosque_staff s join mosques m on m.id = s.mosque_id where s.user_id = $1 order by m.name`,
-      [u.id],
-    );
-    const orgs = await db.query<{ id: string; name: string }>(`select id, name from orgs where owner_user_id = $1 order by name`, [u.id]);
-    // Accounts made before invitations existed get their code on first use.
-    await db.query(`update users set invite_code = $2 where id = $1 and invite_code is null`, [u.id, newCode(8)]);
-    const [code] = await db.query<{ invite_code: string; family_name: string | null }>(`select invite_code, family_name from users where id = $1`, [u.id]);
+    const [strivers, staff, orgs, [acct], app] = await Promise.all([
+      myStrivers(db, u.id),
+      db.query<{ id: string; name: string; role: string }>(
+        `select m.id, m.name, s.role from mosque_staff s join mosques m on m.id = s.mosque_id where s.user_id = $1 order by m.name`,
+        [u.id],
+      ),
+      db.query<{ id: string; name: string }>(`select id, name from orgs where owner_user_id = $1 order by name`, [u.id]),
+      db.query<{ invite_code: string | null; family_name: string | null }>(`select invite_code, family_name from users where id = $1`, [u.id]),
+      settings(db),
+    ]);
+    if (!acct) throw new HttpError(401, 'signin', 'Sign in to continue.');
+    let inviteCode = acct.invite_code;
+    if (!inviteCode) {
+      // Accounts made before invitations existed get their code on first use.
+      inviteCode = newCode(8);
+      await db.query(`update users set invite_code = $2 where id = $1 and invite_code is null`, [u.id, inviteCode]);
+    }
+    const year = c.get('now').getUTCFullYear();
     return c.json({
-      user: { id: u.id, email: u.email, name: u.name, owner: isOwner(u), inviteCode: code.invite_code, familyName: code.family_name },
+      user: { id: u.id, email: u.email, name: u.name, owner: isOwner(u), inviteCode, familyName: acct.family_name },
       strivers: strivers.map((s) => ({
         id: s.id,
         name: s.name,
@@ -506,9 +648,11 @@ export function createApp(opts: AppOptions) {
         anonymous: s.anonymous,
         cardCode: s.card_code,
         weeklyGoal: s.weekly_goal,
+        age: s.birth_year ? year - s.birth_year : null,
       })),
       staff,
       orgs,
+      notice: app.notice || null,
     });
   });
 
@@ -520,14 +664,20 @@ export function createApp(opts: AppOptions) {
         name: name.optional(), grp: grp.optional(), anonymous: z.boolean().optional(), homeMosqueId: z.string().nullable().optional(),
         weeklyGoal: z.number().int().min(0).max(7).optional(),
         familyName: z.string().trim().max(40).nullable().optional(),
+        age: ageField.optional(),
       }),
     );
     const db = c.get('db');
+    if (v.age !== undefined) {
+      // The group follows the age, unless a group was chosen in the same request.
+      await db.query(`update strivers set birth_year = $2, grp = $3 where user_id = $1`, [u.id, c.get('now').getUTCFullYear() - v.age, v.grp ?? groupForAge(v.age)]);
+    }
     if (v.familyName !== undefined) await db.query(`update users set family_name = $2 where id = $1`, [u.id, v.familyName || null]);
     if (v.weeklyGoal !== undefined) await db.query(`update strivers set weekly_goal = $2 where user_id = $1`, [u.id, v.weeklyGoal]);
     if (v.name) {
       await db.query(`update users set name = $2 where id = $1`, [u.id, v.name]);
       await db.query(`update strivers set name = $2 where user_id = $1`, [u.id, v.name]);
+      forgetSessions();
     }
     if (v.grp) await db.query(`update strivers set grp = $2 where user_id = $1`, [u.id, v.grp]);
     if (v.anonymous !== undefined) {
@@ -543,6 +693,8 @@ export function createApp(opts: AppOptions) {
         [u.id, v.homeMosqueId],
       );
     }
+    // Names, groups and homes all show on leaderboards.
+    cache.invalidate(...(await myStrivers(db, u.id)).map((x) => (x.home_mosque_id ? `mosque:${x.home_mosque_id}` : null)));
     return c.json({ ok: true });
   });
 
@@ -556,6 +708,8 @@ export function createApp(opts: AppOptions) {
     }
     // Cascades to sessions, the account's strivers and their check-ins.
     await db.query(`delete from users where id = $1`, [u.id]);
+    forgetSessions();
+    cache.clear();
     return c.json({ ok: true });
   });
 
@@ -571,6 +725,7 @@ export function createApp(opts: AppOptions) {
       `insert into strivers (id, name, grp, guardian_user_id, home_mosque_id, anonymous, card_code) values ($1,$2,$3,$4,$5,$6,$7)`,
       [id, v.name, v.grp, u.id, self?.home_mosque_id ?? null, self?.anonymous ?? false, newId(14)],
     );
+    touched(self?.home_mosque_id);
     return c.json({ id });
   });
 
@@ -579,19 +734,21 @@ export function createApp(opts: AppOptions) {
     const v = await body(c, z.object({ name, grp }));
     const rows = await c
       .get('db')
-      .query(`update strivers set name = $3, grp = $4 where id = $1 and guardian_user_id = $2 returning id`, [
+      .query<{ home_mosque_id: string | null }>(`update strivers set name = $3, grp = $4 where id = $1 and guardian_user_id = $2 returning home_mosque_id`, [
         c.req.param('id'),
         u.id,
         v.name,
         v.grp,
       ]);
     if (!rows.length) throw new HttpError(404, 'not_found', 'That family member was not found.');
+    touched(rows[0].home_mosque_id);
     return c.json({ ok: true });
   });
 
   app.delete('/family/:id', async (c) => {
     const u = need(c);
-    await c.get('db').query(`delete from strivers where id = $1 and guardian_user_id = $2`, [c.req.param('id'), u.id]);
+    const gone = await c.get('db').query<{ home_mosque_id: string | null }>(`delete from strivers where id = $1 and guardian_user_id = $2 returning home_mosque_id`, [c.req.param('id'), u.id]);
+    touched(gone[0]?.home_mosque_id);
     return c.json({ ok: true });
   });
 
@@ -642,60 +799,70 @@ export function createApp(opts: AppOptions) {
     const [n] = await db.query<{ n: number }>(`select count(*)::int as n from mosques where created_by = $1`, [u.id]);
     if (n.n >= 10 && !isOwner(u)) throw new HttpError(429, 'limit', 'You have registered the most mosques one account can.');
     const id = newId(10);
-    await db.query(
-      `insert into mosques (id, name, city, country, lat, lng, timezone, calc_method, open_before_min, iqamah_after_min,
-         close_after_sunrise_min, radius_m, daily_goal, practice, qr_secret, static_key, labels, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-      [
-        id, v.name, v.city, v.country, v.lat, v.lng, v.timezone, v.calcMethod, v.openBeforeMin, v.iqamahAfterMin,
-        v.closeAfterSunriseMin, v.radiusM, v.dailyGoal, v.practice, newId(32), newId(16), JSON.stringify(v.labels), u.id,
-      ],
-    );
-    await db.query(`insert into mosque_staff (mosque_id, user_id, role) values ($1, $2, 'admin')`, [id, u.id]);
-    await db.query(`update strivers set home_mosque_id = $2 where (user_id = $1 or guardian_user_id = $1) and home_mosque_id is null`, [u.id, id]);
+    // A mosque is never left without its admin.
+    await db.tx(async (t) => {
+      await t.query(
+        `insert into mosques (id, name, city, country, lat, lng, timezone, calc_method, open_before_min, iqamah_after_min,
+           close_after_sunrise_min, radius_m, daily_goal, practice, qr_secret, static_key, labels, created_by)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+        [
+          id, v.name, v.city, v.country, v.lat, v.lng, v.timezone, v.calcMethod, v.openBeforeMin, v.iqamahAfterMin,
+          v.closeAfterSunriseMin, v.radiusM, v.dailyGoal, v.practice, newId(32), newId(16), JSON.stringify(v.labels), u.id,
+        ],
+      );
+      await t.query(`insert into mosque_staff (mosque_id, user_id, role) values ($1, $2, 'admin')`, [id, u.id]);
+      await t.query(`update strivers set home_mosque_id = $2 where (user_id = $1 or guardian_user_id = $1) and home_mosque_id is null`, [u.id, id]);
+    });
     return c.json({ id });
   });
 
   app.get('/mosques/:id', async (c) => {
     const db = c.get('db');
     const now = c.get('now');
+    const viewer = c.get('user');
     const m = await getMosque(db, c.req.param('id'));
     const win = windowJson(m, now);
-    const [count] = await db.query<{ n: number }>(`select count(*)::int as n from checkins where mosque_id = $1 and fajr_date = $2`, [m.id, win.today]);
-    const early = await db.query<{ name: string; anonymous: boolean; at: Date }>(
-      `select s.name, s.anonymous, c.at from checkins c join strivers s on s.id = c.striver_id
-       where c.mosque_id = $1 and c.fajr_date = $2 and c.method in ('qr','poster','card') order by c.at limit 3`,
-      [m.id, win.today],
-    );
-    const [members] = await db.query<{ n: number }>(`select count(*)::int as n from strivers where home_mosque_id = $1`, [m.id]);
-    const challenges = await db.query<{ id: string; name: string; start_date: string; end_date: string; scope_type: string }>(
-      `select id, name, start_date, end_date, scope_type from challenges
-       where (scope_type = 'mosque' and scope_id = $1) or (scope_type = 'org' and scope_id = $2)
-       order by end_date desc limit 20`,
-      [m.id, m.org_id ?? ''],
-    );
-    const [org] = m.org_id ? await db.query<{ id: string; name: string }>(`select id, name from orgs where id = $1`, [m.org_id]) : [];
-    const viewer = c.get('user');
-    const [self] = viewer ? await db.query<{ id: string }>(`select id from strivers where user_id = $1`, [viewer.id]) : [];
-    const events = await db.query<{ id: string; fajr_date: string; title: string; detail: string; going: number; mine: boolean }>(
-      `select e.id, e.fajr_date, e.title, e.detail,
-         (select count(*)::int from event_going g where g.event_id = e.id) as going,
-         exists (select 1 from event_going g where g.event_id = e.id and g.striver_id = $3) as mine
-       from events e where e.mosque_id = $1 and e.fajr_date >= $2 order by e.fajr_date limit 5`,
-      [m.id, win.today, self?.id ?? ''],
-    );
-    const pledges = await db.query<{ id: string; reward: string; target: number; start_date: string; end_date: string; sponsor: string; progress: number }>(
-      `select p.id, p.reward, p.target, p.start_date, p.end_date, p.sponsor,
-         (select count(*)::int from checkins c where c.mosque_id = p.mosque_id and c.fajr_date between p.start_date and p.end_date) as progress
-       from pledges p where p.mosque_id = $1 and p.end_date >= $2 order by p.end_date limit 5`,
-      [m.id, addDays(win.today, -14)],
-    );
+    // Everything else is asked for side by side: one wait instead of a dozen.
+    const [[count], early, [members], challenges, org, [self], pledges, role, matches] = await Promise.all([
+      db.query<{ n: number }>(`select count(*)::int as n from checkins where mosque_id = $1 and fajr_date = $2`, [m.id, win.today]),
+      db.query<{ name: string; anonymous: boolean; at: Date }>(
+        `select s.name, s.anonymous, c.at from checkins c join strivers s on s.id = c.striver_id
+         where c.mosque_id = $1 and c.fajr_date = $2 and c.method in ('qr','poster','card') order by c.at limit 3`,
+        [m.id, win.today],
+      ),
+      db.query<{ n: number }>(`select count(*)::int as n from strivers where home_mosque_id = $1`, [m.id]),
+      db.query<{ id: string; name: string; start_date: string; end_date: string; scope_type: string }>(
+        `select id, name, start_date, end_date, scope_type from challenges
+         where (scope_type = 'mosque' and scope_id = $1) or (scope_type = 'org' and scope_id = $2)
+         order by end_date desc limit 20`,
+        [m.id, m.org_id ?? ''],
+      ),
+      m.org_id ? db.query<{ id: string; name: string }>(`select id, name from orgs where id = $1`, [m.org_id]).then((r) => r[0]) : undefined,
+      viewer ? db.query<{ id: string }>(`select id from strivers where user_id = $1`, [viewer.id]) : [],
+      db.query<{ id: string; reward: string; target: number; start_date: string; end_date: string; sponsor: string; progress: number }>(
+        `select p.id, p.reward, p.target, p.start_date, p.end_date, p.sponsor,
+           (select count(*)::int from checkins c where c.mosque_id = p.mosque_id and c.fajr_date between p.start_date and p.end_date) as progress
+         from pledges p where p.mosque_id = $1 and p.end_date >= $2 order by p.end_date limit 5`,
+        [m.id, addDays(win.today, -14)],
+      ),
+      roleAt(c, m.id),
+      matchesFor(db, m.id, now, false),
+    ]);
+    const [events, wishes] = await Promise.all([
+      db.query<{ id: string; fajr_date: string; title: string; detail: string; going: number; mine: boolean }>(
+        `select e.id, e.fajr_date, e.title, e.detail,
+           (select count(*)::int from event_going g where g.event_id = e.id) as going,
+           exists (select 1 from event_going g where g.event_id = e.id and g.striver_id = $3) as mine
+         from events e where e.mosque_id = $1 and e.fajr_date >= $2 order by e.fajr_date limit 5`,
+        [m.id, win.today, self?.id ?? ''],
+      ),
+      wishList(db, m.id, viewer?.id ?? null),
+    ]);
     const showNames = !!viewer || m.public_board;
-    const wishes = await wishList(db, m.id, viewer?.id ?? null);
     return c.json({
       wishes,
       thanks: [...new Set(wishes.flatMap((w) => w.givenBy))],
-      matches: await matchesFor(db, m.id, c.get('now'), false),
+      matches,
       events: events.map((e) => ({ id: e.id, date: e.fajr_date, title: e.title, detail: e.detail, going: e.going, mine: e.mine })),
       pledges: pledges.map((p) => ({ id: p.id, reward: p.reward, target: p.target, startDate: p.start_date, endDate: p.end_date, sponsor: p.sponsor, progress: p.progress })),
       mosque: mosqueJson(m),
@@ -712,7 +879,7 @@ export function createApp(opts: AppOptions) {
         status: win.today < ch.start_date ? 'upcoming' : win.today > ch.end_date ? 'ended' : 'active',
       })),
       org: org ?? null,
-      role: await roleAt(c, m.id),
+      role,
     });
   });
 
@@ -722,22 +889,31 @@ export function createApp(opts: AppOptions) {
     const v = await body(c, z.object({ ...mosqueFields, ...mosqueExtras }).partial());
     const db = c.get('db');
     const m = await getMosque(db, id);
-    await db.query(`update mosques set fajr_time = $2, iqamah_time = $3, public_board = $4 where id = $1`, [
-      id,
-      v.fajrTime === undefined ? m.fajr_time : v.fajrTime,
-      v.iqamahTime === undefined ? m.iqamah_time : v.iqamahTime,
-      v.publicBoard ?? m.public_board,
-    ]);
+    const next = {
+      ...m,
+      fajr_time: v.fajrTime === undefined ? m.fajr_time : v.fajrTime,
+      iqamah_time: v.iqamahTime === undefined ? m.iqamah_time : v.iqamahTime,
+      timezone: v.timezone ?? m.timezone, lat: v.lat ?? m.lat, lng: v.lng ?? m.lng, calc_method: v.calcMethod ?? m.calc_method,
+      open_before_min: v.openBeforeMin ?? m.open_before_min, iqamah_after_min: v.iqamahAfterMin ?? m.iqamah_after_min,
+      close_after_sunrise_min: v.closeAfterSunriseMin ?? m.close_after_sunrise_min,
+    };
+    // The times a mosque types in are the times check-in follows, so they have to make sense.
+    const w = fajrWindow(next, localDate(c.get('now'), next.timezone));
+    if (w.closes <= w.opens) throw new HttpError(400, 'invalid', 'With these times check-in would close before it opens. Check the Fajr time.');
+    if (next.fajr_time && next.iqamah_time && next.iqamah_time < next.fajr_time) throw new HttpError(400, 'invalid', 'The iqamah is before the Fajr time.');
     await db.query(
       `update mosques set name=$2, city=$3, country=$4, lat=$5, lng=$6, timezone=$7, calc_method=$8, open_before_min=$9,
-         iqamah_after_min=$10, close_after_sunrise_min=$11, radius_m=$12, daily_goal=$13, practice=$14, labels=$15 where id=$1`,
+         iqamah_after_min=$10, close_after_sunrise_min=$11, radius_m=$12, daily_goal=$13, practice=$14, labels=$15,
+         fajr_time=$16, iqamah_time=$17, public_board=$18 where id=$1`,
       [
-        id, v.name ?? m.name, v.city ?? m.city, v.country ?? m.country, v.lat ?? m.lat, v.lng ?? m.lng, v.timezone ?? m.timezone,
-        v.calcMethod ?? m.calc_method, v.openBeforeMin ?? m.open_before_min, v.iqamahAfterMin ?? m.iqamah_after_min,
-        v.closeAfterSunriseMin ?? m.close_after_sunrise_min, v.radiusM ?? m.radius_m, v.dailyGoal ?? m.daily_goal,
+        id, v.name ?? m.name, v.city ?? m.city, v.country ?? m.country, next.lat, next.lng, next.timezone,
+        next.calc_method, next.open_before_min, next.iqamah_after_min,
+        next.close_after_sunrise_min, v.radiusM ?? m.radius_m, v.dailyGoal ?? m.daily_goal,
         v.practice ?? m.practice, JSON.stringify({ ...(m.labels ?? {}), ...(v.labels ?? {}) }),
+        next.fajr_time, next.iqamah_time, v.publicBoard ?? m.public_board,
       ],
     );
+    touched(id);
     return c.json({ ok: true });
   });
 
@@ -807,9 +983,17 @@ export function createApp(opts: AppOptions) {
     if (q.mosque_id !== me.home_mosque_id) {
       throw new HttpError(400, 'other_mosque', 'That squad belongs to another mosque. Make it your home mosque first.');
     }
-    const [n] = await db.query<{ n: number }>(`select count(*)::int as n from strivers where squad_id = $1`, [q.id]);
-    if (n.n >= 10) throw new HttpError(400, 'full', 'That squad is full. A squad has up to 10 members.');
-    await db.query(`update strivers set squad_id = $2 where id = $1`, [me.id, q.id]);
+    // The squad is held while its members are counted, so two people cannot both take the last place.
+    const joined = await db.tx(async (t) => {
+      await t.query(`select id from squads where id = $1 for update`, [q.id]);
+      return t.query(
+        `update strivers set squad_id = $2 where id = $1
+           and (squad_id = $2 or (select count(*) from strivers where squad_id = $2) < 10) returning id`,
+        [me.id, q.id],
+      );
+    });
+    if (!joined.length) throw new HttpError(400, 'full', 'That squad is full. A squad has up to 10 members.');
+    touched(q.mosque_id);
     return c.json({ id: q.id, name: q.name });
   });
 
@@ -839,11 +1023,14 @@ export function createApp(opts: AppOptions) {
     const v = await body(c, z.object({ code: z.string().max(300) }));
     const now = c.get('now');
     const { mosque, proof } = await resolveCode(c.get('db'), v.code, now);
+    const win = windowJson(mosque, now);
+    // Outside Fajr a mosque in practice mode can rehearse the steps. Nothing is recorded.
+    const rehearsal = mosque.practice && !win.inWindow;
     return c.json({
       mosque: { id: mosque.id, name: mosque.name, city: mosque.city },
-      window: windowJson(mosque, now),
-      practice: mosque.practice,
-      needsLocation: proof === 'poster' && !mosque.practice,
+      window: win,
+      practice: rehearsal,
+      needsLocation: proof === 'poster' && !rehearsal,
       // Swap a screen code for a hold so signing up does not time it out.
       code: proof === 'screen' ? holdCode(mosque.id, mosque.qr_secret, now) : v.code,
     });
@@ -864,13 +1051,26 @@ export function createApp(opts: AppOptions) {
     );
     const db = c.get('db');
     const now = c.get('now');
-    const { mosque, proof } = await resolveCode(db, v.code, now);
+    const [{ mosque, proof }, mine] = await Promise.all([resolveCode(db, v.code, now), myStrivers(db, u.id)]);
+    const chosen = mine.filter((s) => v.striverIds.includes(s.id));
+    if (chosen.length !== new Set(v.striverIds).size) throw new HttpError(403, 'forbidden', 'You can only check in yourself and your family.');
+    // The one rule that matters: a Fajr is recorded only inside the mosque's own Fajr window,
+    // by the server's clock. The phone's clock is never asked.
     const ws = windowState(mosque, now);
-    if (!ws.open && !mosque.practice) {
-      throw new HttpError(400, 'closed', 'Check-in is open only around Fajr.', { opens: ws.current.opens.toISOString() });
+    if (!ws.open) {
+      if (!mosque.practice) {
+        throw new HttpError(400, 'closed', 'Check-in is open only around Fajr.', { opens: ws.current.opens.toISOString() });
+      }
+      // Practice mode outside Fajr: show what a check-in looks like, and record nothing.
+      return c.json({
+        mosque: { id: mosque.id, name: mosque.name },
+        date: ws.today,
+        practice: true,
+        results: chosen.map((s) => ({ striverId: s.id, name: s.name, fresh: true, streak: 1, best: 1, reached: [] })),
+      });
     }
     let dist: number | null = null;
-    if (proof === 'poster' && !mosque.practice) {
+    if (proof === 'poster') {
       if (v.lat === undefined || v.lng === undefined) {
         throw new HttpError(400, 'need_location', 'Allow location so we can confirm you are at the mosque.');
       }
@@ -881,21 +1081,23 @@ export function createApp(opts: AppOptions) {
         throw new HttpError(400, 'too_far', `You seem to be ${dist} m from ${mosque.name}. Check in when you are at the mosque.`);
       }
     }
-    const mine = await myStrivers(db, u.id);
-    const chosen = mine.filter((s) => v.striverIds.includes(s.id));
-    if (chosen.length !== v.striverIds.length) throw new HttpError(403, 'forbidden', 'You can only check in yourself and your family.');
-    const date = ws.open ? ws.current.date : ws.today;
-    const fajr = fajrWindow(mosque, date).fajr;
-    const offsetSec = Math.round((now.getTime() - fajr.getTime()) / 1000);
-    const results = [];
-    for (const s of chosen) {
-      const fresh = await insertCheckin(db, {
-        striverId: s.id, mosque, date, method: proof === 'poster' ? 'poster' : 'qr', byUserId: u.id, offsetSec, distanceM: dist, device: v.device, at: now,
-      });
-      const st = await afterCheckin(db, s.id, date);
-      results.push({ striverId: s.id, name: s.name, fresh, streak: st.current, best: st.best, reached: fresh ? st.reached : [] });
-    }
-    return c.json({ mosque: { id: mosque.id, name: mosque.name }, date, results });
+    const date = ws.current.date;
+    const offsetSec = Math.round((now.getTime() - ws.current.fajr.getTime()) / 1000);
+    const ids = chosen.map((s) => s.id);
+    const fresh = await insertCheckins(db, ids, {
+      mosque, date, method: proof === 'poster' ? 'poster' : 'qr', byUserId: u.id, offsetSec, distanceM: dist, device: v.device, at: now,
+    });
+    touched(...chosen.map((s) => s.home_mosque_id));
+    const after = await afterCheckins(db, ids, date);
+    return c.json({
+      mosque: { id: mosque.id, name: mosque.name },
+      date,
+      practice: false,
+      results: chosen.map((s) => {
+        const st = after.get(s.id)!;
+        return { striverId: s.id, name: s.name, fresh: fresh.has(s.id), streak: st.current, best: st.best, reached: fresh.has(s.id) ? st.reached : [] };
+      }),
+    });
   });
 
   // ---------- staff: screen, attendance list, cards ----------
@@ -907,13 +1109,17 @@ export function createApp(opts: AppOptions) {
     const now = c.get('now');
     const m = await getMosque(db, id);
     const win = windowJson(m, now);
-    const [count] = await db.query<{ n: number }>(`select count(*)::int as n from checkins where mosque_id = $1 and fajr_date = $2`, [id, win.today]);
-    const recent = await db.query<{ name: string; anonymous: boolean; at: Date }>(
-      `select s.name, s.anonymous, c.at from checkins c join strivers s on s.id = c.striver_id
-       where c.mosque_id = $1 and c.fajr_date = $2 order by c.at desc limit 6`,
-      [id, win.today],
-    );
-    const top = await homeBoard(db, [id], addDays(win.today, -29), win.today, false, win.today);
+    const [[count], recent, top, wishes] = await Promise.all([
+      db.query<{ n: number }>(`select count(*)::int as n from checkins where mosque_id = $1 and fajr_date = $2`, [id, win.today]),
+      db.query<{ name: string; anonymous: boolean; at: Date }>(
+        `select s.name, s.anonymous, c.at from checkins c join strivers s on s.id = c.striver_id
+         where c.mosque_id = $1 and c.fajr_date = $2 order by c.at desc limit 6`,
+        [id, win.today],
+      ),
+      homeBoard(db, [id], addDays(win.today, -29), win.today, false, win.today),
+      // The thank-you names change rarely, and this screen asks every few seconds.
+      cache.get(`thanks:${id}`, ttl('thanks'), () => wishList(db, id, null), [`wishes:${id}`]),
+    ]);
     const sec = Math.floor(now.getTime() / 1000);
     return c.json({
       mosque: { id: m.id, name: m.name, city: m.city, dailyGoal: m.daily_goal, practice: m.practice },
@@ -924,7 +1130,7 @@ export function createApp(opts: AppOptions) {
       todayCount: count.n,
       recent: recent.map((r) => ({ name: r.anonymous ? 'Anonymous striver' : r.name, at: r.at })),
       top: top.slice(0, 3),
-      thanks: [...new Set((await wishList(db, id, null)).flatMap((w) => w.givenBy))],
+      thanks: [...new Set(wishes.flatMap((w) => w.givenBy))],
     });
   });
 
@@ -943,6 +1149,7 @@ export function createApp(opts: AppOptions) {
     const db = c.get('db');
     const m = await getMosque(db, id);
     const date = markDate(m, c.get('now'), c.req.query('date'));
+    const win = windowJson(m, c.get('now'));
     const rows = await db.query<{
       id: string; name: string; grp: Group; managed: boolean; card_code: string; checkin_mosque: string | null; method: string | null; at: Date | null;
       class_id: string | null; excused: boolean; member: boolean;
@@ -961,6 +1168,8 @@ export function createApp(opts: AppOptions) {
     );
     return c.json({
       date,
+      // Names can be ticked only while this is open.
+      window: { open: win.inWindow, opens: win.opens, practice: m.practice },
       people: rows.map((r) => ({
         id: r.id, name: r.name, grp: r.grp, managed: r.managed, cardCode: r.card_code,
         present: r.checkin_mosque !== null, here: r.checkin_mosque === id, method: r.method, at: r.at,
@@ -978,6 +1187,7 @@ export function createApp(opts: AppOptions) {
       `insert into strivers (id, name, grp, managed_mosque_id, home_mosque_id, card_code) values ($1,$2,$3,$4,$4,$5)`,
       [sid, v.name, v.grp, id, newId(14)],
     );
+    touched(id);
     return c.json({ id: sid });
   });
 
@@ -987,33 +1197,61 @@ export function createApp(opts: AppOptions) {
     const db = c.get('db');
     // A name the mosque added is deleted; a person with their own account just leaves the mosque.
     await db.query(`delete from strivers where id = $1 and managed_mosque_id = $2`, [c.req.param('sid'), id]);
-    await db.query(`update strivers set home_mosque_id = null, squad_id = null where id = $1 and home_mosque_id = $2`, [c.req.param('sid'), id]);
+    await db.query(`update strivers set home_mosque_id = null, squad_id = null, class_id = null where id = $1 and home_mosque_id = $2`, [c.req.param('sid'), id]);
+    touched(id);
     return c.json({ ok: true });
   });
 
   app.post('/mosques/:id/mark', async (c) => {
     const id = c.req.param('id');
     await needStaff(c, id);
-    const v = await body(c, z.object({ striverId: z.string().optional(), cardCode: z.string().optional(), date: dateStr.optional(), present: z.boolean().default(true) }));
+    const v = await body(
+      c,
+      z.object({
+        striverId: z.string().optional(), cardCode: z.string().optional(), date: dateStr.optional(), present: z.boolean().default(true),
+        // When the tick was made, for one kept on the phone with no signal and sent later.
+        at: z.string().datetime().optional(),
+      }),
+    );
     const db = c.get('db');
     const now = c.get('now');
-    const m = await getMosque(db, id);
-    const date = markDate(m, now, v.date);
-    const [s] = v.cardCode
-      ? await db.query<{ id: string; name: string; grp: Group }>(`select id, name, grp from strivers where card_code = $1`, [v.cardCode.trim().replace(/^.*\/k\//, '')])
-      : await db.query<{ id: string; name: string; grp: Group }>(`select id, name, grp from strivers where id = $1`, [v.striverId ?? '']);
+    const [m, [s]] = await Promise.all([
+      getMosque(db, id),
+      v.cardCode
+        ? db.query<{ id: string; name: string; grp: Group; home_mosque_id: string | null }>(`select id, name, grp, home_mosque_id from strivers where card_code = $1`, [v.cardCode.trim().replace(/^.*\/k\//, '')])
+        : db.query<{ id: string; name: string; grp: Group; home_mosque_id: string | null }>(`select id, name, grp, home_mosque_id from strivers where id = $1`, [v.striverId ?? '']),
+    ]);
     if (!s) throw new HttpError(404, 'not_found', v.cardCode ? 'That card is not recognised.' : 'That person was not found.');
+    const striver = { id: s.id, name: s.name, grp: s.grp };
     if (!v.present) {
+      // Taking a tick back is a correction, and is allowed for today and the two days before.
+      const date = markDate(m, now, v.date);
       await db.query(`delete from checkins where striver_id = $1 and fajr_date = $2 and mosque_id = $3`, [s.id, date, id]);
       await pruneMilestones(db, s.id, localDate(now, m.timezone));
-      return c.json({ striver: s, date, present: false, fresh: false });
+      touched(id, s.home_mosque_id);
+      return c.json({ striver, date, present: false, fresh: false });
     }
-    const fresh = await insertCheckin(db, {
-      striverId: s.id, mosque: m, date, method: v.cardCode ? 'card' : 'list', byUserId: c.get('user')!.id,
-      offsetSec: m.iqamah_after_min * 60, at: now,
+    // A tick counts only if it was made while check-in was open at this mosque.
+    let taken = now;
+    if (v.at) {
+      taken = new Date(v.at);
+      if (taken.getTime() > now.getTime() + 2 * 60000 || taken.getTime() < now.getTime() - OFFLINE_TICK_DAYS * 86400000) {
+        throw new HttpError(400, 'bad_date', 'That tick is too old to send now.');
+      }
+    }
+    const ws = windowState(m, taken);
+    if (!ws.open) {
+      if (m.practice && !v.at) return c.json({ striver, date: ws.today, present: true, fresh: false, streak: 0, practice: true });
+      throw new HttpError(400, 'closed', 'Names can be ticked only while check-in is open, around Fajr.', { opens: ws.current.opens.toISOString() });
+    }
+    const date = ws.current.date;
+    if (v.date && v.date !== date) throw new HttpError(400, 'closed', 'Names can be ticked only while check-in is open, around Fajr.', { opens: ws.current.opens.toISOString() });
+    const fresh = await insertCheckins(db, [s.id], {
+      mosque: m, date, method: v.cardCode ? 'card' : 'list', byUserId: c.get('user')!.id, offsetSec: m.iqamah_after_min * 60, at: taken,
     });
+    touched(s.home_mosque_id);
     const st = await afterCheckin(db, s.id, date);
-    return c.json({ striver: s, date, present: true, fresh, streak: st.current });
+    return c.json({ striver, date, present: true, fresh: fresh.has(s.id), streak: st.current });
   });
 
   app.get('/mosques/:id/stats', async (c) => {
@@ -1023,37 +1261,40 @@ export function createApp(opts: AppOptions) {
     const m = await getMosque(db, id);
     const today = localDate(c.get('now'), m.timezone);
     const from = addDays(today, -13);
-    const rows = await db.query<{ fajr_date: string; n: number; phone: number }>(
-      `select fajr_date, count(*)::int as n, count(*) filter (where method in ('qr','poster'))::int as phone
-       from checkins where mosque_id = $1 and fajr_date >= $2 group by fajr_date`,
-      [id, from],
-    );
+    const [rows, [tot], flags, [todo], missing] = await Promise.all([
+      db.query<{ fajr_date: string; n: number; phone: number }>(
+        `select fajr_date, count(*)::int as n, count(*) filter (where method in ('qr','poster'))::int as phone
+         from checkins where mosque_id = $1 and fajr_date >= $2 group by fajr_date`,
+        [id, from],
+      ),
+      db.query<{ members: number; visitors: number }>(
+        `select (select count(*)::int from strivers where home_mosque_id = $1) as members,
+                (select count(distinct c.striver_id)::int from checkins c join strivers s on s.id = c.striver_id
+                  where c.mosque_id = $1 and c.fajr_date >= $2 and s.home_mosque_id is distinct from $1) as visitors`,
+        [id, addDays(today, -29)],
+      ),
+      // More than three accounts checking in from one phone on one morning is worth a look.
+      db.query<{ fajr_date: string; n: number }>(
+        `select fajr_date, count(distinct by_user_id)::int as n from checkins
+         where mosque_id = $1 and fajr_date >= $2 and device is not null group by fajr_date, device having count(distinct by_user_id) > 3`,
+        [id, from],
+      ),
+      db.query<{ excuses: number; invites: number; offers: number }>(
+        `select (select count(*)::int from excuse_requests where mosque_id = $1 and status = 'pending') as excuses,
+                (select count(*)::int from matches where b_mosque = $1 and status = 'pending' and end_date >= $2) as invites,
+                (select count(*)::int from wish_pledges p join wishes w on w.id = p.wish_id where w.mosque_id = $1 and not p.confirmed) as offers`,
+        [id, today],
+      ),
+      missingRegulars(db, m, c.get('now')),
+    ]);
     const by = new Map(rows.map((r) => [r.fajr_date, r]));
     const days = Array.from({ length: 14 }, (_, i) => {
       const d = addDays(from, i);
       return { date: d, count: by.get(d)?.n ?? 0, byPhone: by.get(d)?.phone ?? 0 };
     });
-    const [tot] = await db.query<{ members: number; visitors: number }>(
-      `select (select count(*)::int from strivers where home_mosque_id = $1) as members,
-              (select count(distinct c.striver_id)::int from checkins c join strivers s on s.id = c.striver_id
-                where c.mosque_id = $1 and c.fajr_date >= $2 and s.home_mosque_id is distinct from $1) as visitors`,
-      [id, addDays(today, -29)],
-    );
-    // More than three accounts checking in from one phone on one morning is worth a look.
-    const flags = await db.query<{ fajr_date: string; n: number }>(
-      `select fajr_date, count(distinct by_user_id)::int as n from checkins
-       where mosque_id = $1 and fajr_date >= $2 and device is not null group by fajr_date, device having count(distinct by_user_id) > 3`,
-      [id, from],
-    );
-    const [todo] = await db.query<{ excuses: number; invites: number; offers: number }>(
-      `select (select count(*)::int from excuse_requests where mosque_id = $1 and status = 'pending') as excuses,
-              (select count(*)::int from matches where b_mosque = $1 and status = 'pending' and end_date >= $2) as invites,
-              (select count(*)::int from wish_pledges p join wishes w on w.id = p.wish_id where w.mosque_id = $1 and not p.confirmed) as offers`,
-      [id, today],
-    );
     return c.json({
       today, days, members: tot.members, visitors: tot.visitors, flags,
-      missing: (await missingRegulars(db, m, c.get('now'))).length, pendingExcuses: todo.excuses, matchInvites: todo.invites, wishOffers: todo.offers,
+      missing: missing.length, pendingExcuses: todo.excuses, matchInvites: todo.invites, wishOffers: todo.offers,
     });
   });
 
@@ -1142,24 +1383,25 @@ export function createApp(opts: AppOptions) {
     if (!own && !(s.home_mosque_id && (await roleAt(c, s.home_mosque_id)))) {
       throw new HttpError(403, 'forbidden', 'You cannot see this person.');
     }
-    const rows = await db.query<{ fajr_date: string; offset_sec: number; mosque_id: string; mosque: string; method: string }>(
-      `select c.fajr_date, c.offset_sec, c.mosque_id, m.name as mosque, c.method from checkins c join mosques m on m.id = c.mosque_id
-       where c.striver_id = $1 order by c.fajr_date desc`,
-      [s.id],
-    );
-    const [home] = s.home_mosque_id ? await db.query<MosqueRow>(`select * from mosques where id = $1`, [s.home_mosque_id]) : [];
+    const [rows, [home], ex, [extra]] = await Promise.all([
+      db.query<{ fajr_date: string; offset_sec: number; mosque_id: string; mosque: string; method: string }>(
+        `select c.fajr_date, c.offset_sec, c.mosque_id, m.name as mosque, c.method from checkins c join mosques m on m.id = c.mosque_id
+         where c.striver_id = $1 order by c.fajr_date desc`,
+        [s.id],
+      ),
+      s.home_mosque_id ? db.query<MosqueRow>(`select * from mosques where id = $1`, [s.home_mosque_id]) : [],
+      db.query<{ fajr_date: string }>(`select fajr_date from excuses where striver_id = $1`, [s.id]),
+      db.query<{ weekly_goal: number; invited: number }>(
+        `select s.weekly_goal,
+           (select count(*)::int from strivers i where i.invited_by = s.id and exists (select 1 from checkins c where c.striver_id = i.id)) as invited
+         from strivers s where s.id = $1`,
+        [s.id],
+      ),
+    ]);
     const today = localDate(c.get('now'), home?.timezone ?? 'UTC');
-    const ex = await db.query<{ fajr_date: string }>(`select fajr_date from excuses where striver_id = $1`, [s.id]);
     const st = streaks(rows.map((r) => r.fajr_date), today, new Set(ex.map((r) => r.fajr_date)));
-    const [extra] = await db.query<{ weekly_goal: number; invited: number }>(
-      `select s.weekly_goal,
-         (select count(*)::int from strivers i where i.invited_by = s.id and exists (select 1 from checkins c where c.striver_id = i.id)) as invited
-       from strivers s where s.id = $1`,
-      [s.id],
-    );
     // The week runs Monday to Sunday.
-    const [ty, tm, td] = today.split('-').map(Number);
-    const monday = addDays(today, -((new Date(Date.UTC(ty, tm - 1, td)).getUTCDay() + 6) % 7));
+    const monday = mondayOf(today);
     let rank: number | null = null;
     let ranked = 0;
     if (home) {
@@ -1233,16 +1475,22 @@ export function createApp(opts: AppOptions) {
   // ---------- challenges ----------
 
   async function savePrizes(db: Db, challengeId: string, prizes: z.infer<typeof prizeSchema>[]) {
-    await db.query(`delete from prizes where challenge_id = $1`, [challengeId]);
     for (const p of prizes) {
       if ((p.place === null) === (p.milestoneDays === null)) {
         throw new HttpError(400, 'invalid', 'A prize is either for a place on the podium or for a number of days.');
       }
-      await db.query(
-        `insert into prizes (id, challenge_id, grp, place, milestone_days, title, detail, sponsor) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [newId(), challengeId, p.grp, p.place, p.milestoneDays, p.title, p.detail, p.sponsor],
-      );
     }
+    await db.query(`delete from prizes where challenge_id = $1`, [challengeId]);
+    if (!prizes.length) return;
+    await db.query(
+      `insert into prizes (id, challenge_id, grp, place, milestone_days, title, detail, sponsor)
+       select u.id, $1, u.grp, u.place, u.days, u.title, u.detail, u.sponsor
+       from unnest($2::text[], $3::text[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[]) as u(id, grp, place, days, title, detail, sponsor)`,
+      [
+        challengeId, prizes.map(() => newId()), prizes.map((p) => p.grp), prizes.map((p) => p.place), prizes.map((p) => p.milestoneDays),
+        prizes.map((p) => p.title), prizes.map((p) => p.detail), prizes.map((p) => p.sponsor),
+      ],
+    );
   }
 
   app.post('/challenges', async (c) => {
@@ -1251,11 +1499,13 @@ export function createApp(opts: AppOptions) {
     if (!(await canManageScope(c, v.scopeType, v.scopeId))) throw new HttpError(403, 'forbidden', 'Only an admin can create a challenge.');
     const db = c.get('db');
     const id = newId(10);
-    await db.query(
-      `insert into challenges (id, scope_type, scope_id, name, start_date, end_date, count_away, rules) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [id, v.scopeType, v.scopeId, v.name, v.startDate, v.endDate, v.countAway, v.rules],
-    );
-    await savePrizes(db, id, v.prizes);
+    await db.tx(async (t) => {
+      await t.query(
+        `insert into challenges (id, scope_type, scope_id, name, start_date, end_date, count_away, rules) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [id, v.scopeType, v.scopeId, v.name, v.startDate, v.endDate, v.countAway, v.rules],
+      );
+      await savePrizes(t, id, v.prizes);
+    });
     return c.json({ id });
   });
 
@@ -1273,10 +1523,12 @@ export function createApp(opts: AppOptions) {
     const ch = await getChallenge(db, c.req.param('id'));
     if (!(await canManageScope(c, ch.scope_type, ch.scope_id))) throw new HttpError(403, 'forbidden', 'Only an admin can change a challenge.');
     const v = await body(c, challengeSchema);
-    await db.query(`update challenges set name=$2, start_date=$3, end_date=$4, count_away=$5, rules=$6 where id=$1`, [
-      ch.id, v.name, v.startDate, v.endDate, v.countAway, v.rules,
-    ]);
-    await savePrizes(db, ch.id, v.prizes);
+    await db.tx(async (t) => {
+      await t.query(`update challenges set name=$2, start_date=$3, end_date=$4, count_away=$5, rules=$6 where id=$1`, [
+        ch.id, v.name, v.startDate, v.endDate, v.countAway, v.rules,
+      ]);
+      await savePrizes(t, ch.id, v.prizes);
+    });
     return c.json({ ok: true });
   });
 
@@ -1296,28 +1548,35 @@ export function createApp(opts: AppOptions) {
     let scopeName: string;
     let tz = 'UTC';
     let labels = { kids: 'Kids', youth: 'Youth', adults: 'Adults' };
+    let hidden = false;
     if (ch.scope_type === 'mosque') {
       const m = await getMosque(db, ch.scope_id);
       mosqueIds = [m.id];
       scopeName = m.name;
       tz = m.timezone;
       labels = mosqueJson(m).labels;
+      hidden = !c.get('user') && !m.public_board;
     } else {
-      const [o] = await db.query<{ name: string }>(`select name from orgs where id = $1`, [ch.scope_id]);
-      const ms = await db.query<{ id: string; timezone: string }>(`select id, timezone from mosques where org_id = $1 and not suspended`, [ch.scope_id]);
+      const [[o], ms] = await Promise.all([
+        db.query<{ name: string }>(`select name from orgs where id = $1`, [ch.scope_id]),
+        db.query<{ id: string; timezone: string }>(`select id, timezone from mosques where org_id = $1 and not suspended`, [ch.scope_id]),
+      ]);
       mosqueIds = ms.map((m) => m.id);
       scopeName = o?.name ?? 'Organisation';
       tz = ms[0]?.timezone ?? 'UTC';
     }
     const today = localDate(c.get('now'), tz);
     const to = today < ch.end_date ? today : ch.end_date;
-    let hidden = false;
-    if (ch.scope_type === 'mosque' && !c.get('user')) hidden = !(await getMosque(db, ch.scope_id)).public_board;
-    const rows = to >= ch.start_date && !hidden ? await homeBoard(db, mosqueIds, ch.start_date, to, !ch.count_away, to) : [];
-    const prizes = await db.query<{ id: string; grp: string; place: number | null; milestone_days: number | null; title: string; detail: string; sponsor: string }>(
-      `select * from prizes where challenge_id = $1 order by place nulls last, milestone_days`,
-      [ch.id],
-    );
+    const [rows, prizes, wishes, canEdit] = await Promise.all([
+      to >= ch.start_date && !hidden ? homeBoard(db, mosqueIds, ch.start_date, to, !ch.count_away, to) : [],
+      db.query<{ id: string; grp: string; place: number | null; milestone_days: number | null; title: string; detail: string; sponsor: string }>(
+        `select * from prizes where challenge_id = $1 order by place nulls last, milestone_days`,
+        [ch.id],
+      ),
+      // People who gave something from the mosque's wish-list.
+      ch.scope_type === 'mosque' ? wishList(db, ch.scope_id, null) : [],
+      canManageScope(c, ch.scope_type, ch.scope_id),
+    ]);
     return c.json({
       challenge: {
         id: ch.id, name: ch.name, startDate: ch.start_date, endDate: ch.end_date, countAway: ch.count_away, rules: ch.rules,
@@ -1329,9 +1588,8 @@ export function createApp(opts: AppOptions) {
       prizes: prizes.map((p) => ({ grp: p.grp, place: p.place, milestoneDays: p.milestone_days, title: p.title, detail: p.detail, sponsor: p.sponsor })),
       rows: forViewer(c, rows.slice(0, 500)),
       hidden,
-      // People who gave something from the mosque's wish-list.
-      thanks: ch.scope_type === 'mosque' ? (await wishList(db, ch.scope_id, null)).flatMap((w) => w.givenBy.map((name) => ({ name, gift: w.title }))) : [],
-      canEdit: await canManageScope(c, ch.scope_type, ch.scope_id),
+      thanks: wishes.flatMap((w) => w.givenBy.map((name) => ({ name, gift: w.title }))),
+      canEdit,
     });
   });
 
@@ -1358,11 +1616,14 @@ export function createApp(opts: AppOptions) {
        where m.org_id = $1 and not m.suspended group by m.id order by total desc, m.name`,
       [o.id, from],
     );
-    const top = forViewer(c, rerank(await homeBoard(db, mosques.map((m) => m.id), from, addDays(today, 1), false, today)).slice(0, 20));
-    const challenges = await db.query<{ id: string; name: string; start_date: string; end_date: string }>(
-      `select id, name, start_date, end_date from challenges where scope_type = 'org' and scope_id = $1 order by end_date desc`,
-      [o.id],
-    );
+    const [board, challenges] = await Promise.all([
+      homeBoard(db, mosques.map((m) => m.id), from, addDays(today, 1), false, today),
+      db.query<{ id: string; name: string; start_date: string; end_date: string }>(
+        `select id, name, start_date, end_date from challenges where scope_type = 'org' and scope_id = $1 order by end_date desc`,
+        [o.id],
+      ),
+    ]);
+    const top = forViewer(c, rerank(board).slice(0, 20));
     const u = c.get('user');
     const mine = !!u && (u.id === o.owner_user_id || isOwner(u));
     return c.json({
@@ -1379,18 +1640,30 @@ export function createApp(opts: AppOptions) {
 
   // ---------- world ----------
 
+  // The world table is the same for everyone, so it is worked out once a minute at most,
+  // however many people are looking, and Vercel's network keeps a copy too.
   app.get('/world', async (c) => {
-    const db = c.get('db');
+    const pick = (v: string | undefined, allowed: string[]) => (v && allowed.includes(v) ? v : '');
+    const q = {
+      season: (c.req.query('season') ?? '').slice(0, 20), period: pick(c.req.query('period'), ['week', 'all']),
+      country: (c.req.query('country') ?? '').trim().slice(0, 60), sort: pick(c.req.query('sort'), ['consistency']), group: pick(c.req.query('group'), ['city', 'country']),
+    };
     const today = localDate(c.get('now'), 'UTC');
+    const data = await cache.get(`world:${today}:${JSON.stringify(q)}`, ttl('world'), () => worldTable(c.get('db'), today, q), ['world']);
+    if (opts.cache !== false) c.header('cache-control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=120');
+    return c.json(data);
+  });
+
+  async function worldTable(db: Db, today: string, q: { season: string; period: string; country: string; sort: string; group: string }) {
     const seasons = await db.query<{ id: string; name: string; start_date: string; end_date: string }>(
       `select id, name, start_date, end_date from seasons where end_date >= $1 order by start_date limit 6`,
       [addDays(today, -30)],
     );
-    const season = seasons.find((x) => x.id === c.req.query('season'));
+    const season = seasons.find((x) => x.id === q.season);
     const range = season
       ? { from: season.start_date, to: season.end_date, days: Math.max(1, daysBetween(season.start_date, today < season.end_date ? today : season.end_date) + 1) }
-      : { ...periodRange(c.req.query('period'), today), to: '9999-12-31' };
-    const country = (c.req.query('country') ?? '').trim();
+      : { ...periodRange(q.period, today), to: '9999-12-31' };
+    const country = q.country;
     const rows = await db.query<{ id: string; name: string; city: string; country: string; total: number; strivers: number; days: number }>(
       `select m.id, m.name, m.city, m.country, count(c.id)::int as total, count(distinct c.striver_id)::int as strivers,
               count(distinct c.fajr_date)::int as days
@@ -1403,11 +1676,11 @@ export function createApp(opts: AppOptions) {
       const span = range.days || Math.max(r.days, 1);
       return { ...r, consistency: r.strivers >= 5 ? Math.min(100, Math.round((r.total / (r.strivers * span)) * 100)) : null };
     });
-    if (c.req.query('sort') === 'consistency') {
+    if (q.sort === 'consistency') {
       list.sort((x, y) => (y.consistency ?? -1) - (x.consistency ?? -1) || y.total - x.total);
     } else list.sort((x, y) => y.total - x.total || x.name.localeCompare(y.name));
     // The same check-ins, added up by city or by country.
-    const group = c.req.query('group');
+    const group = q.group;
     const groups = new Map<string, { name: string; country: string; total: number; mosques: number }>();
     if (group === 'city' || group === 'country') {
       for (const r of rows) {
@@ -1419,21 +1692,23 @@ export function createApp(opts: AppOptions) {
         groups.set(key, g);
       }
     }
-    const countries = await db.query<{ country: string }>(
-      `select distinct country from mosques where verified and not practice and not suspended and country <> '' order by country`,
-    );
     // Awards for the last finished week, Monday to Sunday.
     const monday = mondayOf(today);
     const week = { from: addDays(monday, -7), to: addDays(monday, -1) };
-    const wk = await db.query<{ id: string; name: string; city: string; country: string; created_at: Date; cur: number; prev: number; strivers: number }>(
-      `select m.id, m.name, m.city, m.country, m.created_at,
-              count(c.id) filter (where c.fajr_date >= $2)::int as cur,
-              count(c.id) filter (where c.fajr_date < $2)::int as prev,
-              count(distinct c.striver_id) filter (where c.fajr_date >= $2)::int as strivers
-       from mosques m join checkins c on c.mosque_id = m.id and c.fajr_date between $1 and $3
-       where m.verified and not m.practice and not m.suspended group by m.id`,
-      [addDays(monday, -14), week.from, week.to],
-    );
+    const [countries, wk] = await Promise.all([
+      db.query<{ country: string }>(
+        `select distinct country from mosques where verified and not practice and not suspended and country <> '' order by country`,
+      ),
+      db.query<{ id: string; name: string; city: string; country: string; created_at: Date; cur: number; prev: number; strivers: number }>(
+        `select m.id, m.name, m.city, m.country, m.created_at,
+                count(c.id) filter (where c.fajr_date >= $2)::int as cur,
+                count(c.id) filter (where c.fajr_date < $2)::int as prev,
+                count(distinct c.striver_id) filter (where c.fajr_date >= $2)::int as strivers
+         from mosques m join checkins c on c.mosque_id = m.id and c.fajr_date between $1 and $3
+         where m.verified and not m.practice and not m.suspended group by m.id`,
+        [addDays(monday, -14), week.from, week.to],
+      ),
+    ]);
     const awards: { kind: 'consistent' | 'improved' | 'newcomer'; id: string; name: string; city: string; country: string; value: number }[] = [];
     const won = new Set<string>();
     const award = (kind: (typeof awards)[number]['kind'], pool: { r: (typeof wk)[number]; value: number }[]) => {
@@ -1446,7 +1721,7 @@ export function createApp(opts: AppOptions) {
     award('improved', wk.filter((r) => r.prev >= 10 && r.cur > r.prev).map((r) => ({ r, value: Math.round(((r.cur - r.prev) / r.prev) * 100) })));
     const newSince = Date.parse(week.to + 'T00:00:00Z') - 35 * 86400000;
     award('newcomer', wk.filter((r) => r.cur >= 5 && new Date(r.created_at).getTime() >= newSince).map((r) => ({ r, value: r.cur })));
-    return c.json({
+    return {
       awards,
       week,
       rows: list.slice(0, 200),
@@ -1456,8 +1731,8 @@ export function createApp(opts: AppOptions) {
         id: x.id, name: x.name, startDate: x.start_date, endDate: x.end_date,
         status: today < x.start_date ? 'upcoming' : today > x.end_date ? 'ended' : 'active',
       })),
-    });
-  });
+    };
+  }
 
   // ---------- buddies ----------
 
@@ -1471,18 +1746,19 @@ export function createApp(opts: AppOptions) {
       [me.id],
     );
     const ids = rows.map((r) => r.id);
-    const dates = ids.length ? await db.query<{ striver_id: string; fajr_date: string }>(`select striver_id, fajr_date from checkins where striver_id = any($1)`, [ids]) : [];
-    const ex = ids.length ? await db.query<{ striver_id: string; fajr_date: string }>(`select striver_id, fajr_date from excuses where striver_id = any($1)`, [ids]) : [];
-    const excused = excusedMap(ex);
     const day = localDate(now, 'UTC');
-    const sent = await db.query<{ to_striver: string }>(`select to_striver from nudges where from_striver = $1 and day = $2`, [me.id, day]);
-    const nudges = await db.query<{ id: string; name: string }>(
-      `select n.id, s.name from nudges n join strivers s on s.id = n.from_striver where n.to_striver = $1 and not n.seen order by n.created_at desc limit 10`,
-      [me.id],
-    );
-    const up = ids.length
-      ? await db.query<{ striver_id: string }>(`select striver_id from awake where striver_id = any($1) and at > $2`, [ids, new Date(now.getTime() - AWAKE_HOURS * 3600000)])
-      : [];
+    const pairs = (sql: string, params: unknown[]) => (ids.length ? db.query<{ striver_id: string; fajr_date: string }>(sql, params) : Promise.resolve([]));
+    const [dates, ex, sent, nudges, up] = await Promise.all([
+      pairs(`select striver_id, fajr_date from checkins where striver_id = any($1)`, [ids]),
+      pairs(`select striver_id, fajr_date from excuses where striver_id = any($1)`, [ids]),
+      db.query<{ to_striver: string }>(`select to_striver from nudges where from_striver = $1 and day = $2`, [me.id, day]),
+      db.query<{ id: string; name: string }>(
+        `select n.id, s.name from nudges n join strivers s on s.id = n.from_striver where n.to_striver = $1 and not n.seen order by n.created_at desc limit 10`,
+        [me.id],
+      ),
+      pairs(`select striver_id, '' as fajr_date from awake where striver_id = any($1) and at > $2`, [ids, new Date(now.getTime() - AWAKE_HOURS * 3600000)]),
+    ]);
+    const excused = excusedMap(ex);
     return c.json({
       buddies: rows.map((r) => {
         const mine = dates.filter((d) => d.striver_id === r.id).map((d) => d.fajr_date);
@@ -1558,6 +1834,7 @@ export function createApp(opts: AppOptions) {
       ]);
       await afterCheckin(db, s.id, today);
     } else await db.query(`delete from excuses where striver_id = $1 and fajr_date = $2`, [s.id, v.date]);
+    touched(id);
     return c.json({ ok: true });
   });
 
@@ -1612,17 +1889,18 @@ export function createApp(opts: AppOptions) {
   app.get('/classes/:id', async (c) => {
     const db = c.get('db');
     const k = await getClass(db, c.req.param('id'));
-    const m = await getMosque(db, k.mosque_id);
+    const [m, role] = await Promise.all([getMosque(db, k.mosque_id), roleAt(c, k.mosque_id)]);
     const today = localDate(c.get('now'), m.timezone);
     const range = periodRange(c.req.query('period'), today);
-    const role = await roleAt(c, m.id);
     if (!c.get('user') && !m.public_board) return c.json({ class: { id: k.id, name: k.name, mosqueId: m.id, mosqueName: m.name }, rows: [], members: [], role, hidden: true });
     const members = await db.query<StriverRow>(`select id, name, grp, anonymous, squad_id from strivers where class_id = $1 order by name`, [k.id]);
     const ids = members.map((x) => x.id);
-    const checkins = ids.length
-      ? await db.query<CheckinRow>(`select striver_id, fajr_date, offset_sec from checkins where striver_id = any($1) and fajr_date between $2 and $3`, [ids, range.from, range.to])
-      : [];
-    const ex = ids.length ? await db.query<{ striver_id: string; fajr_date: string }>(`select striver_id, fajr_date from excuses where striver_id = any($1)`, [ids]) : [];
+    const [checkins, ex] = ids.length
+      ? await Promise.all([
+          db.query<CheckinRow>(`select striver_id, fajr_date, offset_sec from checkins where striver_id = any($1) and fajr_date between $2 and $3`, [ids, range.from, range.to]),
+          db.query<{ striver_id: string; fajr_date: string }>(`select striver_id, fajr_date from excuses where striver_id = any($1)`, [ids]),
+        ])
+      : [[], []];
     return c.json({
       class: { id: k.id, name: k.name, mosqueId: m.id, mosqueName: m.name },
       rows: forViewer(c, standings(members, checkins, today, excusedMap(ex))),
@@ -1807,18 +2085,20 @@ export function createApp(opts: AppOptions) {
     // A family is an account with at least two people on it.
     const fams = [...byFam.entries()].filter(([, ids]) => ids.length >= 2);
     if (!fams.length) return { rows: [], month: null };
-    const heads = await db.query<{ id: string; name: string; family_name: string | null; anonymous: boolean | null }>(
-      `select u.id, u.name, u.family_name, s.anonymous from users u left join strivers s on s.user_id = u.id where u.id = any($1)`,
-      [fams.map((f) => f[0])],
-    );
     const monthStart = today.slice(0, 8) + '01';
     const lastEnd = addDays(monthStart, -1);
     const lastStart = lastEnd.slice(0, 8) + '01';
     const from30 = addDays(today, -29);
-    const dates = await db.query<{ striver_id: string; fajr_date: string }>(
-      `select striver_id, fajr_date from checkins where striver_id = any($1) and fajr_date >= $2`,
-      [fams.flatMap((f) => f[1]), lastStart < from30 ? lastStart : from30],
-    );
+    const [heads, dates] = await Promise.all([
+      db.query<{ id: string; name: string; family_name: string | null; anonymous: boolean | null }>(
+        `select u.id, u.name, u.family_name, s.anonymous from users u left join strivers s on s.user_id = u.id where u.id = any($1)`,
+        [fams.map((f) => f[0])],
+      ),
+      db.query<{ striver_id: string; fajr_date: string }>(
+        `select striver_id, fajr_date from checkins where striver_id = any($1) and fajr_date >= $2`,
+        [fams.flatMap((f) => f[1]), lastStart < from30 ? lastStart : from30],
+      ),
+    ]);
     const owner = new Map<string, string>();
     for (const [fam, ids] of fams) for (const id of ids) owner.set(id, fam);
     const recent = new Map<string, number>();
@@ -1862,25 +2142,27 @@ export function createApp(opts: AppOptions) {
     const [self] = viewer ? await db.query<{ id: string }>(`select id from strivers where user_id = $1`, [viewer.id]) : [];
     const show = (name: string) => (viewer ? name : shortName(name));
 
-    // What people here reached lately. Someone who hides their name is left out.
-    const feed = await db.query<{ id: string; striver_id: string; kind: string; value: number; fajr_date: string; name: string; kudos: number; mine: boolean }>(
-      `select ms.id, ms.striver_id, ms.kind, ms.value, ms.fajr_date, s.name,
-              (select count(*)::int from kudos k where k.milestone_id = ms.id) as kudos,
-              exists (select 1 from kudos k where k.milestone_id = ms.id and k.from_striver = $3) as mine
-       from milestones ms join strivers s on s.id = ms.striver_id
-       where ms.mosque_id = $1 and ms.fajr_date >= $2 and not s.anonymous
-       order by ms.fajr_date desc, ms.value desc, ms.created_at desc limit 30`,
-      [m.id, addDays(today, -21), self?.id ?? ''],
-    );
-    const honour = await db.query<{ striver_id: string; name: string; anonymous: boolean; fajr_date: string; top: number }>(
-      `select ms.striver_id, s.name, s.anonymous, min(ms.fajr_date) as fajr_date, max(ms.value)::int as top
-       from milestones ms join strivers s on s.id = ms.striver_id
-       where ms.mosque_id = $1 and ms.kind = 'streak' and ms.value >= $2
-       group by ms.striver_id, s.name, s.anonymous order by min(ms.fajr_date), s.name limit 300`,
-      [m.id, HONOUR_DAYS],
-    );
-
-    const all = await db.query<StriverRow>(`select id, name, grp, anonymous, squad_id from strivers where home_mosque_id = $1`, [m.id]);
+    const [feed, honour, all, families] = await Promise.all([
+      // What people here reached lately. Someone who hides their name is left out.
+      db.query<{ id: string; striver_id: string; kind: string; value: number; fajr_date: string; name: string; kudos: number; mine: boolean }>(
+        `select ms.id, ms.striver_id, ms.kind, ms.value, ms.fajr_date, s.name,
+                (select count(*)::int from kudos k where k.milestone_id = ms.id) as kudos,
+                exists (select 1 from kudos k where k.milestone_id = ms.id and k.from_striver = $3) as mine
+         from milestones ms join strivers s on s.id = ms.striver_id
+         where ms.mosque_id = $1 and ms.fajr_date >= $2 and not s.anonymous
+         order by ms.fajr_date desc, ms.value desc, ms.created_at desc limit 30`,
+        [m.id, addDays(today, -21), self?.id ?? ''],
+      ),
+      db.query<{ striver_id: string; name: string; anonymous: boolean; fajr_date: string; top: number }>(
+        `select ms.striver_id, s.name, s.anonymous, min(ms.fajr_date) as fajr_date, max(ms.value)::int as top
+         from milestones ms join strivers s on s.id = ms.striver_id
+         where ms.mosque_id = $1 and ms.kind = 'streak' and ms.value >= $2
+         group by ms.striver_id, s.name, s.anonymous order by min(ms.fajr_date), s.name limit 300`,
+        [m.id, HONOUR_DAYS],
+      ),
+      db.query<StriverRow>(`select id, name, grp, anonymous, squad_id from strivers where home_mosque_id = $1`, [m.id]),
+      familyTable(db, m.id, today, viewer?.id ?? null),
+    ]);
     const ids = all.map((s) => s.id);
     const two = ids.length
       ? await db.query<CheckinRow>(`select striver_id, fajr_date, offset_sec from checkins where striver_id = any($1) and fajr_date between $2 and $3`, [
@@ -1891,7 +2173,6 @@ export function createApp(opts: AppOptions) {
     const firsts = active.length
       ? await db.query<{ striver_id: string; first: string }>(`select striver_id, min(fajr_date) as first from checkins where striver_id = any($1) group by striver_id`, [active])
       : [];
-    const families = await familyTable(db, m.id, today, viewer?.id ?? null);
     return c.json({
       hidden: false,
       feed: feed.map((f) => ({
@@ -1951,14 +2232,28 @@ export function createApp(opts: AppOptions) {
     const now = c.get('now');
     const mine = await myStrivers(db, u.id);
     const me = mine.find((s) => s.user_id === u.id)!;
-    // Masha'Allahs that arrived since the last look, for me and my family.
-    const got = await db.query<{ milestone_id: string; kind: string; value: number; owner_id: string; owner: string; from_name: string }>(
-      `select k.milestone_id, ms.kind, ms.value, o.id as owner_id, o.name as owner, f.name as from_name
-       from kudos k join milestones ms on ms.id = k.milestone_id
-         join strivers o on o.id = ms.striver_id join strivers f on f.id = k.from_striver
-       where ms.striver_id = any($1) and not k.seen order by k.created_at desc limit 60`,
-      [mine.map((s) => s.id)],
-    );
+    const since = new Date(now.getTime() - AWAKE_HOURS * 3600000);
+    const [got, toCheer, [m]] = await Promise.all([
+      // Masha'Allahs that arrived since the last look, for me and my family.
+      db.query<{ milestone_id: string; kind: string; value: number; owner_id: string; owner: string; from_name: string }>(
+        `select k.milestone_id, ms.kind, ms.value, o.id as owner_id, o.name as owner, f.name as from_name
+         from kudos k join milestones ms on ms.id = k.milestone_id
+           join strivers o on o.id = ms.striver_id join strivers f on f.id = k.from_striver
+         where ms.striver_id = any($1) and not k.seen order by k.created_at desc limit 60`,
+        [mine.map((s) => s.id)],
+      ),
+      // What buddies and squad-mates reached this week that I have not cheered yet.
+      db.query<{ id: string; striver_id: string; name: string; kind: string; value: number; fajr_date: string }>(
+        `select ms.id, ms.striver_id, s.name, ms.kind, ms.value, ms.fajr_date
+         from milestones ms join strivers s on s.id = ms.striver_id
+         where ms.fajr_date >= $2 and not s.anonymous and ms.striver_id <> $1
+           and (ms.striver_id in (select bd.b from buddies bd where bd.a = $1) or (s.squad_id is not null and s.squad_id = $3))
+           and not exists (select 1 from kudos k where k.milestone_id = ms.id and k.from_striver = $1)
+         order by ms.fajr_date desc, ms.value desc limit 4`,
+        [me.id, addDays(localDate(now, 'UTC'), -7), me.squad_id],
+      ),
+      me.home_mosque_id ? db.query<MosqueRow>(`select * from mosques where id = $1`, [me.home_mosque_id]) : [],
+    ]);
     const cheers: { milestoneId: string; kind: string; value: number; owner: string | null; names: string[]; count: number }[] = [];
     for (const g of got) {
       let entry = cheers.find((x) => x.milestoneId === g.milestone_id);
@@ -1966,33 +2261,23 @@ export function createApp(opts: AppOptions) {
       entry.count++;
       if (entry.names.length < 3) entry.names.push(g.from_name.trim().split(/\s+/)[0]);
     }
-    // What buddies and squad-mates reached this week that I have not cheered yet.
-    const toCheer = await db.query<{ id: string; striver_id: string; name: string; kind: string; value: number; fajr_date: string }>(
-      `select ms.id, ms.striver_id, s.name, ms.kind, ms.value, ms.fajr_date
-       from milestones ms join strivers s on s.id = ms.striver_id
-       where ms.fajr_date >= $2 and not s.anonymous and ms.striver_id <> $1
-         and (ms.striver_id in (select bd.b from buddies bd where bd.a = $1) or (s.squad_id is not null and s.squad_id = $3))
-         and not exists (select 1 from kudos k where k.milestone_id = ms.id and k.from_striver = $1)
-       order by ms.fajr_date desc, ms.value desc limit 4`,
-      [me.id, addDays(localDate(now, 'UTC'), -7), me.squad_id],
-    );
     let awake: null | { date: string; canTap: boolean; mine: boolean; up: string[]; mosqueCount: number } = null;
-    const [m] = me.home_mosque_id ? await db.query<MosqueRow>(`select * from mosques where id = $1`, [me.home_mosque_id]) : [];
     if (m) {
       const w = windowState(m, now).current;
-      const since = new Date(now.getTime() - AWAKE_HOURS * 3600000);
-      const [tapped] = await db.query(`select 1 from awake where striver_id = $1 and fajr_date = $2`, [me.id, w.date]);
-      const up = await db.query<{ name: string }>(
-        `select s.name from awake w join strivers s on s.id = w.striver_id
-         where w.at > $2 and w.striver_id <> $1
-           and (w.striver_id in (select bd.b from buddies bd where bd.a = $1) or (s.squad_id is not null and s.squad_id = $3))
-         order by w.at limit 12`,
-        [me.id, since, me.squad_id],
-      );
-      const [n] = await db.query<{ n: number }>(
-        `select count(*)::int as n from awake w join strivers s on s.id = w.striver_id where s.home_mosque_id = $1 and w.at > $2`,
-        [m.id, since],
-      );
+      const [[tapped], up, [n]] = await Promise.all([
+        db.query(`select 1 from awake where striver_id = $1 and fajr_date = $2`, [me.id, w.date]),
+        db.query<{ name: string }>(
+          `select s.name from awake w join strivers s on s.id = w.striver_id
+           where w.at > $2 and w.striver_id <> $1
+             and (w.striver_id in (select bd.b from buddies bd where bd.a = $1) or (s.squad_id is not null and s.squad_id = $3))
+           order by w.at limit 12`,
+          [me.id, since, me.squad_id],
+        ),
+        db.query<{ n: number }>(
+          `select count(*)::int as n from awake w join strivers s on s.id = w.striver_id where s.home_mosque_id = $1 and w.at > $2`,
+          [m.id, since],
+        ),
+      ]);
       awake = {
         date: w.date,
         canTap: m.practice || (now.getTime() >= w.fajr.getTime() - AWAKE_BEFORE_MIN * 60000 && now <= w.closes),
@@ -2079,15 +2364,18 @@ export function createApp(opts: AppOptions) {
     if (!r) throw new HttpError(404, 'not_found', 'That request was not found.');
     await needStaff(c, r.mosque_id);
     if (r.status !== 'pending') throw new HttpError(409, 'decided', 'That request has already been answered.');
-    await db.query(`update excuse_requests set status = $2, decided_by = $3 where id = $1`, [r.id, v.approve ? 'approved' : 'declined', c.get('user')!.id]);
+    const won = await db.query(`update excuse_requests set status = $2, decided_by = $3 where id = $1 and status = 'pending' returning id`, [r.id, v.approve ? 'approved' : 'declined', c.get('user')!.id]);
+    if (!won.length) throw new HttpError(409, 'decided', 'That request has already been answered.');
     if (v.approve) {
-      for (let d = r.from_date; d <= r.to_date; d = addDays(d, 1)) {
-        await db.query(`insert into excuses (striver_id, fajr_date, mosque_id, by_user_id) values ($1,$2,$3,$4) on conflict do nothing`, [
-          r.striver_id, d, r.mosque_id, c.get('user')!.id,
-        ]);
-      }
+      const days: string[] = [];
+      for (let d = r.from_date; d <= r.to_date && days.length < 40; d = addDays(d, 1)) days.push(d);
+      await db.query(
+        `insert into excuses (striver_id, fajr_date, mosque_id, by_user_id) select $1, d, $3, $4 from unnest($2::text[]) as d on conflict do nothing`,
+        [r.striver_id, days, r.mosque_id, c.get('user')!.id],
+      );
       const m = await getMosque(db, r.mosque_id);
       await afterCheckin(db, r.striver_id, localDate(c.get('now'), m.timezone));
+      touched(r.mosque_id);
     }
     return c.json({ ok: true });
   });
@@ -2177,6 +2465,7 @@ export function createApp(opts: AppOptions) {
         [id, rows.map((r) => r.id), rows.map((r) => r.name), rows.map((r) => r.grp), rows.map((r) => r.card), rows.map((r) => r.classId)],
       );
     }
+    touched(id);
     return c.json({ added: rows.length, skipped, classesMade });
   });
 
@@ -2184,18 +2473,19 @@ export function createApp(opts: AppOptions) {
 
   /** What the mosque asks for, with who has given. A name shows only once the admin confirms the gift. */
   async function wishList(db: Db, mosqueId: string, userId: string | null) {
-    const rows = await db.query<{ id: string; title: string; qty: number; detail: string; given: number; mine: boolean }>(
-      `select w.id, w.title, w.qty, w.detail,
-              coalesce((select sum(p.qty) from wish_pledges p where p.wish_id = w.id and p.confirmed), 0)::int as given,
-              exists (select 1 from wish_pledges p where p.wish_id = w.id and p.user_id = $2) as mine
-       from wishes w where w.mosque_id = $1 order by w.created_at`,
-      [mosqueId, userId ?? ''],
-    );
-    if (!rows.length) return [];
-    const names = await db.query<{ wish_id: string; name: string }>(
-      `select p.wish_id, p.name from wish_pledges p join wishes w on w.id = p.wish_id where w.mosque_id = $1 and p.confirmed order by p.created_at`,
-      [mosqueId],
-    );
+    const [rows, names] = await Promise.all([
+      db.query<{ id: string; title: string; qty: number; detail: string; given: number; mine: boolean }>(
+        `select w.id, w.title, w.qty, w.detail,
+                coalesce((select sum(p.qty) from wish_pledges p where p.wish_id = w.id and p.confirmed), 0)::int as given,
+                exists (select 1 from wish_pledges p where p.wish_id = w.id and p.user_id = $2) as mine
+         from wishes w where w.mosque_id = $1 order by w.created_at`,
+        [mosqueId, userId ?? ''],
+      ),
+      db.query<{ wish_id: string; name: string }>(
+        `select p.wish_id, p.name from wish_pledges p join wishes w on w.id = p.wish_id where w.mosque_id = $1 and p.confirmed order by p.created_at`,
+        [mosqueId],
+      ),
+    ]);
     return rows.map((w) => ({
       id: w.id, title: w.title, qty: w.qty, detail: w.detail, given: w.given, mine: w.mine,
       givenBy: [...new Set(names.filter((n) => n.wish_id === w.id).map((n) => n.name))],
@@ -2277,6 +2567,7 @@ export function createApp(opts: AppOptions) {
     const p = await getPledge(db, c.req.param('id'));
     await needStaff(c, p.mosque_id, true);
     await db.query(`update wish_pledges set confirmed = $2 where id = $1`, [p.id, v.confirmed]);
+    cache.invalidate(`wishes:${p.mosque_id}`);
     return c.json({ ok: true });
   });
 
@@ -2321,20 +2612,22 @@ export function createApp(opts: AppOptions) {
        order by x.start_date limit 6`,
       [mosqueId, addDays(today, -10), withPending],
     );
-    const out = [];
-    for (const r of rows) {
-      const a = await matchSide(db, r.a_mosque, r.a_name, r.a_city, r.a_tz, r.start_date, r.end_date, now);
-      const b = await matchSide(db, r.b_mosque, r.b_name, r.b_city, r.b_tz, r.start_date, r.end_date, now);
-      // The two mosques may be on different dates: it has begun once it has begun for either, and is over once it is over for both.
-      const days = [localDate(now, r.a_tz), localDate(now, r.b_tz)].sort();
-      out.push({
-        id: r.id, startDate: r.start_date, endDate: r.end_date, a, b,
-        status: r.status === 'pending' ? 'invited' : days[1] < r.start_date ? 'upcoming' : days[0] > r.end_date ? 'ended' : 'active',
-        // True when this mosque is the one that was invited and still has to answer.
-        toAnswer: r.status === 'pending' && r.b_mosque === mosqueId,
-      });
-    }
-    return out;
+    return Promise.all(
+      rows.map(async (r) => {
+        const [a, b] = await Promise.all([
+          matchSide(db, r.a_mosque, r.a_name, r.a_city, r.a_tz, r.start_date, r.end_date, now),
+          matchSide(db, r.b_mosque, r.b_name, r.b_city, r.b_tz, r.start_date, r.end_date, now),
+        ]);
+        // The two mosques may be on different dates: it has begun once it has begun for either, and is over once it is over for both.
+        const days = [localDate(now, r.a_tz), localDate(now, r.b_tz)].sort();
+        return {
+          id: r.id, startDate: r.start_date, endDate: r.end_date, a, b,
+          status: r.status === 'pending' ? 'invited' : days[1] < r.start_date ? 'upcoming' : days[0] > r.end_date ? 'ended' : 'active',
+          // True when this mosque is the one that was invited and still has to answer.
+          toAnswer: r.status === 'pending' && r.b_mosque === mosqueId,
+        };
+      }),
+    );
   }
 
   app.get('/mosques/:id/matches', async (c) => {
@@ -2382,7 +2675,8 @@ export function createApp(opts: AppOptions) {
     const x = await getMatch(db, c.req.param('id'));
     await needStaff(c, x.b_mosque, true);
     if (x.status !== 'pending') throw new HttpError(409, 'decided', 'That invitation has already been answered.');
-    await db.query(`update matches set status = $2 where id = $1`, [x.id, v.accept ? 'accepted' : 'declined']);
+    const won = await db.query(`update matches set status = $2 where id = $1 and status = 'pending' returning id`, [x.id, v.accept ? 'accepted' : 'declined']);
+    if (!won.length) throw new HttpError(409, 'decided', 'That invitation has already been answered.');
     return c.json({ ok: true });
   });
 
@@ -2410,26 +2704,196 @@ export function createApp(opts: AppOptions) {
     if (!isOwner(need(c))) throw new HttpError(403, 'forbidden', 'This page is for the app owner.');
   }
 
+  const AGE_BANDS: [string, number, number][] = [['Under 12', 0, 11], ['12 to 17', 12, 17], ['18 to 29', 18, 29], ['30 to 44', 30, 44], ['45 to 59', 45, 59], ['60 and over', 60, 200]];
+
   app.get('/owner', async (c) => {
     needOwner(c);
     const db = c.get('db');
-    const mosques = await db.query(
-      `select m.id, m.name, m.city, m.country, m.verified, m.suspended, m.practice, m.created_at,
-              (select count(*)::int from checkins c where c.mosque_id = m.id) as checkins,
-              (select count(*)::int from strivers s where s.home_mosque_id = m.id) as members
-       from mosques m order by m.verified, m.created_at desc limit 500`,
+    const now = c.get('now');
+    const today = localDate(now, 'UTC');
+    const from14 = addDays(today, -13);
+    const year = now.getUTCFullYear();
+    const t0 = Date.now();
+    const [mosques, reports, [totals], sponsors, seasons, perDay, joined, ages, groups, countries, [dbInfo], app] = await Promise.all([
+      db.query<{ id: string }>(
+        `select m.id, m.name, m.city, m.country, m.verified, m.suspended, m.practice, m.created_at as "createdAt",
+                m.fajr_time as "fajrTime", m.timezone,
+                (select count(*)::int from checkins c where c.mosque_id = m.id) as checkins,
+                (select count(*)::int from checkins c where c.mosque_id = m.id and c.fajr_date >= $1) as week,
+                (select max(c.fajr_date) from checkins c where c.mosque_id = m.id) as "lastCheckin",
+                (select count(*)::int from strivers s where s.home_mosque_id = m.id) as members,
+                (select coalesce(string_agg(u.email, ', ' order by u.email), '') from mosque_staff st join users u on u.id = st.user_id
+                  where st.mosque_id = m.id and st.role = 'admin') as admins
+         from mosques m order by m.verified, m.created_at desc limit 1000`,
+        [addDays(today, -6)],
+      ),
+      db.query(
+        `select r.id, r.target_type, r.target_id, r.reason, r.created_at, u.email as reporter
+         from reports r left join users u on u.id = r.reporter_user_id where r.resolved_at is null order by r.created_at desc limit 200`,
+      ),
+      db.query(
+        `select (select count(*)::int from users) as users, (select count(*)::int from strivers) as strivers,
+                (select count(*)::int from mosques) as mosques, (select count(*)::int from checkins) as checkins,
+                (select count(*)::int from users where created_at > $1::timestamptz - interval '7 days') as "users7",
+                (select count(*)::int from users where created_at > $1::timestamptz - interval '30 days') as "users30",
+                (select count(*)::int from checkins where fajr_date = $2) as "checkinsToday",
+                (select count(*)::int from checkins where fajr_date >= $3) as "checkins7",
+                (select count(distinct striver_id)::int from checkins where fajr_date >= $3) as "people7",
+                (select count(distinct mosque_id)::int from checkins where fajr_date >= $3) as "mosques7",
+                (select count(*)::int from mosques where not verified and not suspended) as waiting,
+                (select count(*)::int from sessions where expires_at > now()) as sessions`,
+        [now, today, addDays(today, -6)],
+      ),
+      db.query<SponsorRow>(`${SPONSOR_SELECT} order by s.created_at desc limit 200`),
+      db.query(`select id, name, start_date as "startDate", end_date as "endDate" from seasons order by start_date desc limit 50`),
+      db.query<{ fajr_date: string; n: number }>(`select fajr_date, count(*)::int as n from checkins where fajr_date >= $1 group by fajr_date`, [from14]),
+      db.query<{ day: string; n: number }>(
+        `select to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*)::int as n from users
+         where created_at > $1::timestamptz - interval '14 days' group by 1`,
+        [now],
+      ),
+      db.query<{ age: number | null; n: number }>(`select ($1 - birth_year)::int as age, count(*)::int as n from strivers where user_id is not null group by 1`, [year]),
+      db.query<{ grp: string; n: number }>(`select grp, count(*)::int as n from strivers group by grp`),
+      db.query<{ country: string; mosques: number; members: number }>(
+        `select m.country, count(*)::int as mosques, coalesce(sum((select count(*) from strivers s where s.home_mosque_id = m.id)), 0)::int as members
+         from mosques m where m.country <> '' group by m.country order by mosques desc, m.country limit 12`,
+      ),
+      db.query<{ bytes: string; schema: string | null }>(`select pg_database_size(current_database())::text as bytes, (select value from meta where key = 'schema') as schema`),
+      settings(db),
+    ]);
+    const dbMs = Date.now() - t0;
+    const byDay = new Map(perDay.map((r) => [r.fajr_date, r.n]));
+    const byJoin = new Map(joined.map((r) => [r.day, r.n]));
+    const days = Array.from({ length: 14 }, (_, i) => {
+      const d = addDays(from14, i);
+      return { date: d, checkins: byDay.get(d) ?? 0, signups: byJoin.get(d) ?? 0 };
+    });
+    const bands = AGE_BANDS.map(([label, lo, hi]) => ({ label, n: ages.filter((a) => a.age !== null && a.age >= lo && a.age <= hi).reduce((x, a) => x + a.n, 0) }));
+    const env = process.env;
+    return c.json({
+      mosques, reports, totals, sponsors: sponsors.map(sponsorJson), seasons, days,
+      ages: { bands, unknown: ages.filter((a) => a.age === null).reduce((x, a) => x + a.n, 0) },
+      groups: Object.fromEntries(GROUPS.map((g) => [g, groups.find((x) => x.grp === g)?.n ?? 0])),
+      countries,
+      settings: app,
+      system: {
+        build: (env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7), environment: env.VERCEL_ENV ?? 'local', region: env.VERCEL_REGION ?? '',
+        // All the questions above, asked side by side: a rough measure of how far away the database is.
+        dbMs, dbBytes: Number(dbInfo.bytes), schema: Number(dbInfo.schema ?? 0), upSec: Math.round((Date.now() - started) / 1000), cached: cache.size,
+        owners: owners.size,
+      },
+    });
+  });
+
+  app.post('/owner/settings', async (c) => {
+    needOwner(c);
+    const v = await body(c, z.object({ notice: z.string().trim().max(280).optional(), signupsOpen: z.boolean().optional() }));
+    const db = c.get('db');
+    const put = (key: string, value: string) =>
+      db.query(`insert into meta (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value`, [key, value]);
+    if (v.notice !== undefined) await put('notice', v.notice);
+    if (v.signupsOpen !== undefined) await put('signups', v.signupsOpen ? 'open' : 'closed');
+    cache.delete('settings');
+    return c.json({ ok: true });
+  });
+
+  // People: find an account, help someone who is locked out, remove an account.
+  app.get('/owner/users', async (c) => {
+    needOwner(c);
+    const q = (c.req.query('q') ?? '').trim().slice(0, 80);
+    const year = c.get('now').getUTCFullYear();
+    const rows = await c.get('db').query<{ id: string; email: string; birth_year: number | null }>(
+      `select u.id, u.email, u.name, u.created_at as "createdAt", s.grp, s.birth_year, m.id as "mosqueId", m.name as mosque,
+              (select count(*)::int from checkins c where c.striver_id = s.id) as checkins,
+              (select max(c.fajr_date) from checkins c where c.striver_id = s.id) as "lastCheckin",
+              (select count(*)::int from strivers f where f.guardian_user_id = u.id) as family,
+              (select count(*)::int from sessions x where x.user_id = u.id and x.expires_at > now()) as sessions,
+              (select coalesce(string_agg(mm.name, ', ' order by mm.name), '') from mosque_staff st join mosques mm on mm.id = st.mosque_id where st.user_id = u.id) as "staffAt"
+       from users u left join strivers s on s.user_id = u.id left join mosques m on m.id = s.home_mosque_id
+       where $1 = '' or u.email ilike $2 or u.name ilike $2
+       order by u.created_at desc limit 50`,
+      [q, `%${q.replace(/[%_\\]/g, '\\$&')}%`],
     );
-    const reports = await db.query(
-      `select r.id, r.target_type, r.target_id, r.reason, r.created_at, u.email as reporter
-       from reports r left join users u on u.id = r.reporter_user_id where r.resolved_at is null order by r.created_at desc limit 200`,
-    );
-    const [totals] = await db.query(
-      `select (select count(*)::int from users) as users, (select count(*)::int from strivers) as strivers,
-              (select count(*)::int from mosques) as mosques, (select count(*)::int from checkins) as checkins`,
-    );
-    const sponsors = await db.query<SponsorRow>(`${SPONSOR_SELECT} order by s.created_at desc limit 200`);
-    const seasons = await db.query(`select id, name, start_date as "startDate", end_date as "endDate" from seasons order by start_date desc limit 50`);
-    return c.json({ mosques, reports, totals, sponsors: sponsors.map(sponsorJson), seasons });
+    return c.json({
+      users: rows.map(({ birth_year, ...r }) => ({ ...r, age: birth_year ? year - birth_year : null, owner: owners.has(r.email) })),
+    });
+  });
+
+  async function ownerTarget(c: C) {
+    needOwner(c);
+    const [u] = await c.get('db').query<{ id: string; email: string }>(`select id, email from users where id = $1`, [c.req.param('id')]);
+    if (!u) throw new HttpError(404, 'not_found', 'That account was not found.');
+    return u;
+  }
+
+  // The app sends no email yet, so this is how someone who forgot their password gets back in:
+  // the owner sets a new one and tells them.
+  app.post('/owner/users/:id/password', async (c) => {
+    const u = await ownerTarget(c);
+    const v = await body(c, z.object({ password: z.string().min(8).max(200) }));
+    const db = c.get('db');
+    const hash = await hashPassword(v.password);
+    await db.tx(async (t) => {
+      await t.query(`update users set pass_hash = $2 where id = $1`, [u.id, hash]);
+      await t.query(`delete from sessions where user_id = $1`, [u.id]);
+    });
+    forgetSessions();
+    limiter.reset(`login:${u.email}`);
+    return c.json({ ok: true });
+  });
+
+  app.post('/owner/users/:id/signout', async (c) => {
+    const u = await ownerTarget(c);
+    await c.get('db').query(`delete from sessions where user_id = $1`, [u.id]);
+    forgetSessions();
+    return c.json({ ok: true });
+  });
+
+  app.delete('/owner/users/:id', async (c) => {
+    const u = await ownerTarget(c);
+    if (owners.has(u.email)) throw new HttpError(400, 'invalid', 'An owner account cannot be removed from here.');
+    // Cascades to sessions, the account's people and their check-ins.
+    await c.get('db').query(`delete from users where id = $1`, [u.id]);
+    cache.clear();
+    return c.json({ ok: true });
+  });
+
+  const csvCell = (v: unknown) => {
+    const s = v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : String(v);
+    return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"` : s;
+  };
+
+  app.get('/owner/export/:what', async (c) => {
+    needOwner(c);
+    const db = c.get('db');
+    const what = c.req.param('what');
+    const year = c.get('now').getUTCFullYear();
+    let head: string[];
+    let rows: Record<string, unknown>[];
+    if (what === 'users.csv') {
+      head = ['email', 'name', 'age', 'group', 'mosque', 'country', 'check_ins', 'joined'];
+      rows = await db.query(
+        `select u.email, u.name, ($1 - s.birth_year)::int as age, s.grp as "group", m.name as mosque, m.country,
+                (select count(*)::int from checkins c where c.striver_id = s.id) as check_ins, u.created_at as joined
+         from users u left join strivers s on s.user_id = u.id left join mosques m on m.id = s.home_mosque_id order by u.created_at limit 100000`,
+        [year],
+      );
+    } else if (what === 'mosques.csv') {
+      head = ['name', 'city', 'country', 'approved', 'suspended', 'practice', 'members', 'check_ins', 'admins', 'registered'];
+      rows = await db.query(
+        `select m.name, m.city, m.country, m.verified as approved, m.suspended, m.practice,
+                (select count(*)::int from strivers s where s.home_mosque_id = m.id) as members,
+                (select count(*)::int from checkins c where c.mosque_id = m.id) as check_ins,
+                (select coalesce(string_agg(u.email, '; ' order by u.email), '') from mosque_staff st join users u on u.id = st.user_id
+                  where st.mosque_id = m.id and st.role = 'admin') as admins, m.created_at as registered
+         from mosques m order by m.created_at limit 100000`,
+      );
+    } else throw new HttpError(404, 'not_found', 'Not found.');
+    const lines = [head.join(','), ...rows.map((r) => head.map((h) => csvCell(r[h])).join(','))];
+    return c.body(lines.join('\n') + '\n', 200, {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="rijal-al-fajr-${what}"`,
+    });
   });
 
   // A season is a worldwide table for a set of dates, such as a winter 40 days.
@@ -2441,21 +2905,42 @@ export function createApp(opts: AppOptions) {
     );
     const id = newId(10);
     await c.get('db').query(`insert into seasons (id, name, start_date, end_date) values ($1,$2,$3,$4)`, [id, v.name, v.startDate, v.endDate]);
+    cache.invalidate('world');
     return c.json({ id });
   });
 
   app.delete('/owner/seasons/:id', async (c) => {
     needOwner(c);
     await c.get('db').query(`delete from seasons where id = $1`, [c.req.param('id')]);
+    cache.invalidate('world');
     return c.json({ ok: true });
   });
 
   app.post('/owner/mosques/:id', async (c) => {
     needOwner(c);
-    const v = await body(c, z.object({ verified: z.boolean().optional(), suspended: z.boolean().optional() }));
+    const v = await body(c, z.object({ verified: z.boolean().optional(), suspended: z.boolean().optional(), practice: z.boolean().optional() }));
     const db = c.get('db');
     const m = await getMosque(db, c.req.param('id'));
-    await db.query(`update mosques set verified = $2, suspended = $3 where id = $1`, [m.id, v.verified ?? m.verified, v.suspended ?? m.suspended]);
+    await db.query(`update mosques set verified = $2, suspended = $3, practice = $4 where id = $1`, [
+      m.id, v.verified ?? m.verified, v.suspended ?? m.suspended, v.practice ?? m.practice,
+    ]);
+    cache.invalidate('world');
+    return c.json({ ok: true });
+  });
+
+  // Removes a mosque for good, with its check-ins, challenges and attendance list.
+  // The name has to be typed, so it cannot happen by a slip of the finger.
+  app.delete('/owner/mosques/:id', async (c) => {
+    needOwner(c);
+    const v = await body(c, z.object({ name: z.string() }));
+    const db = c.get('db');
+    const m = await getMosque(db, c.req.param('id'));
+    if (v.name.trim().toLowerCase() !== m.name.trim().toLowerCase()) throw new HttpError(400, 'invalid', 'Type the name of the mosque exactly to delete it.');
+    await db.tx(async (t) => {
+      await t.query(`delete from challenges where scope_type = 'mosque' and scope_id = $1`, [m.id]);
+      await t.query(`delete from mosques where id = $1`, [m.id]);
+    });
+    cache.clear();
     return c.json({ ok: true });
   });
 

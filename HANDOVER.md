@@ -6,7 +6,7 @@ A note for whoever picks this project up next, person or Claude session. It says
 
 | Thing | Where |
 |---|---|
-| Code | GitHub `4arhan/Rijalalfajr`, branch `claude/ramadan-fajr-mosque-app-120ibb`. All work so far is on this branch. |
+| Code | GitHub `4arhan/Rijalalfajr`. Vercel deploys production from `claude/ramadan-fajr-mosque-app-120ibb`. The speed and robustness work of 3 December 2026 is on `claude/kind-ride-qhre3n` and has to be merged into the production branch (or made the production branch in Vercel) to go live. |
 | Live site | https://rijalalfajr.app (redirects to `www.`), hosted on Vercel |
 | Database | Postgres, connected to the Vercel project behind rijalalfajr.app |
 | Domain | Registered at Namecheap |
@@ -28,7 +28,8 @@ Commands:
 npm install
 npm run dev        # app and API together, local database
 npm run seed       # demo mosques and check-ins, only on an empty database
-npm test           # 45 API tests
+npm test           # 68 API tests (set TEST_DATABASE_URL to run them on a real, empty Postgres)
+npm run load       # stress test: needs DATABASE_URL pointing at an empty test database, never real data
 npm run build      # type-check and build
 npm run i18n       # collect text and check every translation is complete
 ```
@@ -51,12 +52,19 @@ Rules that have been followed so far:
 
 **Before a lot of traffic arrives**
 
-1. **Vercel plan.** The owner was advised to move to Pro ($20 a month) and set a spending limit. Whether this has been done is not known.
-2. **Pooled database address.** Confirm in Vercel that the database variable is the pooled one. Each copy of the API opens up to 3 connections (`server/db.ts`).
-3. **Rate limiting.** The app has none. Add a Vercel Firewall rule on `/api/auth/*`, or limit in code.
-4. **Caching.** The world leaderboard and public mosque pages are worked out on every request. A short cache (30 to 60 seconds) would take most read traffic off the database.
-5. **Start-up check.** Every new copy of the API runs the schema migration before answering, which slows the first request in a burst.
-6. **No load test has been run.**
+1. **Database plan.** The Neon database is on the Free plan, which puts the database to sleep after about five minutes without traffic, so the first request before Fajr is slow. Move it to a paid plan before launch so it stays awake.
+2. **Region.** The database is in Singapore (`sin1`). `vercel.json` now runs the API there too (`"regions": ["sin1"]`); before, the API ran in Washington and every query crossed the Pacific. If the database is ever moved, change the region with it. The owner console shows the database answer time under Settings, System.
+3. **Vercel Firewall.** Sign-up and sign-in are limited in code (`server/cache.ts`), but each copy of the API counts on its own. A Firewall rate-limit rule on `/api/auth/*` (Pro plan) would hold across all copies. Not set yet.
+4. **Pooled database address.** Confirm in Vercel that the database variable is the pooled one. Each copy of the API opens up to 10 connections (`DB_POOL_MAX`).
+
+Done on 3 December 2026: queries run side by side and writes in batches, sessions and leaderboards are kept in memory for a few seconds (`server/cache.ts`), the world table is cached at Vercel's edge for 30 seconds, the start-up check is one query, staff and owner screens load on demand, and screens show the last copy at once while they refresh. `npm run load` passed with 1,500 people and 300 requests in flight against one server and a local Postgres: no failures and exactly one check-in each.
+
+**Rules changed on 3 December 2026**
+
+- A check-in is recorded only inside the mosque's Fajr window, by the server's clock. Practice mode outside the window is a rehearsal: the steps run, nothing is saved.
+- Staff tick names on the attendance list only while the window is open. Ticks made offline carry their time and are accepted for up to three days if that time was inside the window. Past days can no longer be filled in; a wrong tick can still be removed for today and two days back.
+- Sign-up asks for an age (4 to 110); the group (kids under 12, youth under 18, adults) follows from it. Only the birth year is stored.
+- The two PDF guides were written before these changes and may describe the old attendance-list rule.
 
 **Not built yet**
 

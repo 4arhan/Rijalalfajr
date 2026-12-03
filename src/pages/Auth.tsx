@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom';
 import {
   Award, ArrowRight, Check, ClipboardCheck, ClipboardList, Crown, FileUp, Flame, Gift, Globe, GraduationCap, HandHeart, Heart, HeartHandshake, MonitorSmartphone, ScanLine, Sun, Sunrise,
   Swords, Trophy, Users, WifiOff, FileText, } from 'lucide-react';
-import { api, GROUPS, type Group } from '../api';
+import { api, type Group } from '../api';
 import { Field, Seg, useAction, useSession } from '../ui';
 import { groupName } from '../lib/util';
 import { LANGS, LanguagePicker, currentLang, setLang, t, tx } from '../lib/i18n';
 
-const GROUP_HINT: Record<Group, string> = { kids: t('Under 12'), youth: t('12 to 17'), adults: t('18 and over') };
+/** The group an age belongs to. The server works it out the same way. */
+const groupForAge = (age: number): Group => (age < 12 ? 'kids' : age < 18 ? 'youth' : 'adults');
 
 export function AuthForm({ onDone }: { onDone?: () => void }) {
   const { signIn } = useSession();
@@ -16,14 +17,14 @@ export function AuthForm({ onDone }: { onDone?: () => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [grp, setGrp] = useState<Group>('adults');
+  const [age, setAge] = useState('');
   const act = useAction();
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     act.run(async () => {
       const inviteCode = localStorage.getItem('raf.invite') ?? undefined;
-      const body = mode === 'signup' ? { email, password, name, grp, inviteCode } : { email, password };
+      const body = mode === 'signup' ? { email, password, name, age: Number(age), inviteCode } : { email, password };
       const { token } = await api<{ token: string }>(`/auth/${mode}`, { body });
       localStorage.removeItem('raf.invite');
       await signIn(token);
@@ -42,12 +43,8 @@ export function AuthForm({ onDone }: { onDone?: () => void }) {
           <Field label={t('Your name')} hint={t('Shown on your mosque\'s leaderboard. You can hide it later.')}>
             <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} autoComplete="name" placeholder={t('e.g. Yusuf A.')} />
           </Field>
-          <Field label={t('Your group')} hint={GROUP_HINT[grp]}>
-            <select value={grp} onChange={(e) => setGrp(e.target.value as Group)}>
-              {GROUPS.map((g) => (
-                <option key={g} value={g}>{groupName(g)}</option>
-              ))}
-            </select>
+          <Field label={t('Your age')} hint={Number(age) >= 4 && Number(age) <= 110 ? t('You will be in the group: {group}', { group: groupName(groupForAge(Number(age))) }) : t('It puts you in the right group: Kids, Youth or Adults.')}>
+            <input type="number" inputMode="numeric" min={4} max={110} step={1} value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, '').slice(0, 3))} required placeholder={t('e.g. 34')} />
           </Field>
         </>
       )}
@@ -135,7 +132,7 @@ const HIGHLIGHTS: [React.ReactNode, string, string, boolean?][] = [
 
 const FOR_MOSQUES: [React.ReactNode, string, string][] = [
   [<MonitorSmartphone size={20} />, t('The mosque screen'), t('A tablet or TV at the entrance shows the code, today\'s count against your goal and the latest names as they come in.')],
-  [<ClipboardList size={20} />, t('Attendance list'), t('Type a name to find it and tick it. A new name is added and marked in one tap, and the last two days can be corrected.')],
+  [<ClipboardList size={20} />, t('Attendance list'), t('Type a name to find it and tick it. A new name is added and marked in one tap. Names are ticked while check-in is open, around Fajr.')],
   [<WifiOff size={20} />, t('Works with no signal'), t('Prayer halls often have poor reception. Ticks are kept on the phone and sent by themselves when the signal comes back.')],
   [<GraduationCap size={20} />, t('Classes'), t('A madrasa teacher gets a leaderboard and an attendance list for just their class.')],
   [<HeartHandshake size={20} />, t('Who haven’t we seen?'), t('A list for the imam of regulars who have missed three dawns or more, so someone can check on them.')],

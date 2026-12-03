@@ -5,10 +5,12 @@
 export interface Db {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
   exec(sql: string): Promise<void>;
+  /** Run several statements as one: all of them happen, or none do. */
+  tx<T>(fn: (db: Db) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 /** Thrown on a hosted deployment that has no DATABASE_URL yet. */
 export class NoDatabaseError extends Error {
@@ -326,19 +328,62 @@ create table if not exists matches (
   created_by text references users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+
+-- Version 5: age at sign-up, and indexes for the look-ups the app makes most.
+alter table strivers add column if not exists birth_year int;
+create index if not exists sessions_user on sessions(user_id);
+create index if not exists sessions_expires on sessions(expires_at);
+create index if not exists mosque_staff_user on mosque_staff(user_id);
+create index if not exists mosques_org on mosques(org_id);
+create index if not exists mosques_created_by on mosques(created_by);
+create index if not exists strivers_squad on strivers(squad_id);
+create index if not exists strivers_class on strivers(class_id);
+create index if not exists strivers_managed on strivers(managed_mosque_id);
+create index if not exists strivers_invited_by on strivers(invited_by);
+create index if not exists squads_mosque on squads(mosque_id);
+create index if not exists classes_mosque on classes(mosque_id);
+create index if not exists excuses_mosque on excuses(mosque_id, fajr_date);
+create index if not exists nudges_to on nudges(to_striver, seen);
+create index if not exists events_mosque on events(mosque_id, fajr_date);
+create index if not exists event_going_striver on event_going(striver_id);
+create index if not exists pledges_mosque on pledges(mosque_id, end_date);
+create index if not exists prizes_challenge on prizes(challenge_id);
+create index if not exists sponsors_user on sponsors(user_id);
+create index if not exists kudos_from on kudos(from_striver);
+create index if not exists awake_at on awake(at);
+create index if not exists excuse_requests_striver on excuse_requests(striver_id, status);
+create index if not exists wishes_mosque on wishes(mosque_id);
+create index if not exists wish_pledges_wish on wish_pledges(wish_id);
+create index if not exists wish_pledges_user on wish_pledges(user_id);
+create index if not exists matches_a on matches(a_mosque, end_date);
+create index if not exists matches_b on matches(b_mosque, end_date);
+create index if not exists reports_open on reports(created_at) where resolved_at is null;
+create index if not exists users_created on users(created_at);
+create index if not exists checkins_at on checkins(at);
 `;
 
+/** Any number: it only has to be the same for every copy of the server. */
+const MIGRATE_LOCK = 72310915;
+
 async function migrate(db: Db) {
-  const [reg] = await db.query<{ t: string | null }>(`select to_regclass('public.meta')::text as t`);
-  if (reg?.t) {
+  // One look-up in the usual case, when the schema is already current.
+  try {
     const [v] = await db.query<{ value: string }>(`select value from meta where key = 'schema'`);
     if (v && Number(v.value) >= SCHEMA_VERSION) return;
+  } catch (e) {
+    // 42P01: the meta table is not there yet, so this is a new database.
+    if ((e as { code?: string }).code !== '42P01') throw e;
   }
-  await db.exec(SCHEMA);
-  await db.query(
-    `insert into meta (key, value) values ('schema', $1) on conflict (key) do update set value = excluded.value`,
-    [String(SCHEMA_VERSION)],
-  );
+  // Several copies of the server can start in the same second. The lock makes them
+  // take turns, and it is released when the statement's transaction ends.
+  await db.tx(async (t) => {
+    await t.query(`select pg_advisory_xact_lock($1)`, [MIGRATE_LOCK]);
+    await t.exec(SCHEMA);
+    await t.query(
+      `insert into meta (key, value) values ('schema', $1) on conflict (key) do update set value = excluded.value`,
+      [String(SCHEMA_VERSION)],
+    );
+  });
 }
 
 /**
@@ -355,24 +400,85 @@ export function findDatabaseUrl(env: Record<string, string | undefined> = proces
   return found[0]?.[1];
 }
 
+/** A dropped connection, or a database that was asleep: worth one more try. */
+function isTransient(e: unknown): boolean {
+  const err = e as { code?: string; message?: string };
+  if (['ECONNRESET', 'EPIPE', 'ETIMEDOUT', '57P01', '57P02', '57P03', '08000', '08003', '08006', '53300'].includes(err.code ?? '')) return true;
+  return /Connection terminated|connection timeout|timeout exceeded when trying to connect|Client has encountered a connection error/i.test(err.message ?? '');
+}
+
 async function openPg(url: string): Promise<Db> {
   const { default: pg } = await import('pg');
   const local = /localhost|127\.0\.0\.1/.test(url);
   const pool = new pg.Pool({
     connectionString: url,
-    max: 3,
+    // One copy of the server answers many requests at once, and a screen asks several
+    // questions side by side. The address should be the pooled one, which shares these out.
+    max: Math.min(Math.max(Number(process.env.DB_POOL_MAX) || 10, 1), 50),
+    idleTimeoutMillis: 20000,
+    connectionTimeoutMillis: 10000,
+    // Give up on a statement rather than hold a request open for ever.
+    query_timeout: 20000,
+    keepAlive: true,
     ssl: local || /sslmode=disable/.test(url) ? undefined : { rejectUnauthorized: true },
   });
-  return {
+  // Without this, a connection that drops while idle would stop the whole server.
+  pool.on('error', (e) => console.error('database connection lost', e.message));
+  if (process.env.VERCEL) {
+    // Lets Vercel close idle connections before it pauses this copy of the server.
+    try {
+      const { attachDatabasePool } = await import('@vercel/functions');
+      attachDatabasePool(pool);
+    } catch {
+      /* not on Vercel after all */
+    }
+  }
+  const run = async (sql: string, params?: unknown[]) => {
+    try {
+      return await pool.query(sql, params as unknown[]);
+    } catch (e) {
+      if (!isTransient(e)) throw e;
+      return pool.query(sql, params as unknown[]);
+    }
+  };
+  const db: Db = {
     async query(sql, params) {
-      const r = await pool.query(sql, params as unknown[]);
-      return r.rows;
+      return (await run(sql, params)).rows;
     },
     async exec(sql) {
-      await pool.query(sql);
+      await run(sql);
+    },
+    async tx(fn) {
+      const client = await pool.connect();
+      const inner: Db = {
+        async query(sql, params) {
+          return (await client.query(sql, params as unknown[])).rows;
+        },
+        async exec(sql) {
+          await client.query(sql);
+        },
+        tx: (f) => f(inner),
+        close: async () => {},
+      };
+      try {
+        await client.query('begin');
+        const out = await fn(inner);
+        await client.query('commit');
+        client.release();
+        return out;
+      } catch (e) {
+        try {
+          await client.query('rollback');
+          client.release();
+        } catch (e2) {
+          client.release(e2 as Error);
+        }
+        throw e;
+      }
     },
     close: () => pool.end(),
   };
+  return db;
 }
 
 async function openLite(dir?: string): Promise<Db> {
@@ -380,13 +486,22 @@ async function openLite(dir?: string): Promise<Db> {
   if (dir) (await import('node:fs')).mkdirSync(dir, { recursive: true });
   const lite = dir ? new PGlite(dir) : new PGlite();
   await lite.waitReady;
-  return {
+  const wrap = (q: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>; exec: (sql: string) => Promise<unknown> }): Omit<Db, 'tx' | 'close'> => ({
     async query(sql, params) {
-      const r = await lite.query(sql, params as unknown[]);
+      const r = await q.query(sql, params as unknown[]);
       return r.rows as never;
     },
     async exec(sql) {
-      await lite.exec(sql);
+      await q.exec(sql);
+    },
+  });
+  return {
+    ...wrap(lite as never),
+    tx(fn) {
+      return lite.transaction(async (t) => {
+        const inner: Db = { ...wrap(t as never), tx: (f) => f(inner), close: async () => {} };
+        return fn(inner);
+      }) as never;
     },
     close: () => lite.close(),
   };

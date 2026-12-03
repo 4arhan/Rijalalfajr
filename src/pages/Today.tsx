@@ -66,6 +66,7 @@ export function TodayPage() {
 
   return (
     <Screen title={t('Today')} eyebrow={hijri(now)}>
+      {me.notice && <div className="note" role="status">{me.notice}</div>}
       <section className={`hero sky sky-${sky}`}>
         <div className="sky-art" aria-hidden="true"><i className="stars" /><i className="orb" /></div>
         <Eyebrow icon={sky === 'night' ? <MoonStar size={15} /> : sky === 'dawn' ? <Sunrise size={15} /> : <Sun size={15} />}>{t('As-salamu alaykum, {name}', { name: self.name.split(' ')[0] })}</Eyebrow>

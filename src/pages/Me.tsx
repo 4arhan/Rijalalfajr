@@ -176,6 +176,7 @@ export function MePage() {
             {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n === 7 ? t('Every dawn') : tn(n, '{n} dawn a week', '{n} dawns a week')}</option>)}
           </select>
         </Field>
+        <AgeField age={self.age ?? null} onSaved={async () => { await reload(); toast(t('Saved')); }} />
         <LanguagePicker label={t('Language')} />
         <Switch label={t('Dark mode')} checked={dark} onChange={setTheme} />
         <Switch label={t('Hide my name on leaderboards')} hint={t('You and your family appear as “Anonymous striver”.')} checked={self.anonymous} onChange={setAnonymous} />
@@ -268,5 +269,20 @@ function DeleteSheet({ onClose, onDone }: { onClose: () => void; onDone: () => v
           onClick={() => act.run(async () => { await api('/me', { method: 'DELETE', body: { password } }); onDone(); })}>{t('Delete everything')}</button>
       </div>
     </Sheet>
+  );
+}
+
+/** Age was not asked of the first accounts, so it can be added or corrected here. */
+function AgeField({ age, onSaved }: { age: number | null; onSaved: () => void }) {
+  const [value, setValue] = useState(age === null ? '' : String(age));
+  const n = Number(value);
+  const ok = value !== '' && n >= 4 && n <= 110 && n !== age;
+  return (
+    <Field label={t('My age')} hint={age === null ? t('It puts you in the right group: Kids, Youth or Adults.') : undefined}>
+      <span className="row">
+        <input className="grow" type="number" inputMode="numeric" min={4} max={110} value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder={t('e.g. 34')} />
+        <button className="btn soft sm" disabled={!ok} onClick={async () => { await api('/me', { method: 'PATCH', body: { age: n } }); onSaved(); }}>{t('Save')}</button>
+      </span>
+    </Field>
   );
 }

@@ -81,7 +81,7 @@ export function ManagePage() {
       </section>
 
       {!mosque.verified && <div className="note">{t('This mosque is waiting for approval. Check-in and your own leaderboard work now; it joins the world leaderboard once approved.')}</div>}
-      {mosque.practice && <div className="note">{t('Practice mode is on: check-in works at any time and from anywhere, and the mosque stays off the world leaderboard. Turn it off in settings before you launch.')}</div>}
+      {mosque.practice && <div className="note">{t('Practice mode is on: the check-in steps can be tried at any hour, but nothing is recorded outside Fajr. The mosque stays off the world leaderboard. Turn it off in settings before you launch.')}</div>}
       {stats.data.flags.map((f) => (
         <div className="note err" key={f.fajr_date}>{t('On {date}, {n} different accounts checked in from one phone. Have a look at that day\'s list.', { date: niceDate(f.fajr_date), n: f.n })}</div>
       ))}
@@ -175,7 +175,13 @@ export function ManagePage() {
 // ---------- attendance list ----------
 
 interface Person { id: string; name: string; grp: Group; managed: boolean; cardCode: string; present: boolean; here: boolean; method: string | null; classId: string | null; excused: boolean; member: boolean; queued?: boolean }
-interface Roster { date: string; people: Person[]; offline?: boolean }
+/** The calendar day of a moment, on this phone. */
+const localDay = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+interface Roster { date: string; people: Person[]; offline?: boolean; window?: { open: boolean; opens: string; practice: boolean } }
 
 export function AttendancePage() {
   const { id } = useParams();
@@ -253,10 +259,14 @@ export function AttendancePage() {
     // Tick straight away; undo if the server says no.
     setData((d) => d && { ...d, people: d.people.map((x) => (x.id === p.id ? { ...x, present, here: present, method: present ? 'list' : null } : x)) });
     try {
-      await api(`/mosques/${id}/mark`, { body: { striverId: p.id, date: data!.date, present } });
+      const r = await api<{ practice?: boolean }>(`/mosques/${id}/mark`, { body: { striverId: p.id, date: data!.date, present } });
+      if (r.practice) {
+        toast(t('Practice mode: nothing was recorded.'));
+        reload();
+      }
     } catch (e) {
       if (e instanceof ApiError && e.code === 'offline') {
-        keepTick({ mosqueId: id!, striverId: p.id, date: data!.date, present });
+        keepTick({ mosqueId: id!, striverId: p.id, date: data!.date, present, at: new Date().toISOString() });
         setWaiting(pendingTicks(id!).length);
         if (!waiting) toast(t('No signal. Saved on this phone; it will send when the signal is back.'));
         return;
@@ -284,9 +294,10 @@ export function AttendancePage() {
   const quickAdd = async (g: Group) => {
     try {
       const r = await api<{ id: string }>(`/mosques/${id}/roster`, { body: { name: typed, grp: g } });
-      await api(`/mosques/${id}/mark`, { body: { striverId: r.id, date: data!.date } });
       if (classId) await api(`/classes/${classId}/members`, { body: { striverId: r.id, member: true } });
-      toast(t('{typed} is added and marked here', { typed: typed }));
+      // The name is on the list either way; the tick only counts while check-in is open.
+      const marked = await api<{ practice?: boolean }>(`/mosques/${id}/mark`, { body: { striverId: r.id, date: data!.date } }).then((m) => !m.practice, (e) => (toast((e as Error).message), false));
+      if (marked) toast(t('{typed} is added and marked here', { typed: typed }));
       setQ('');
       reload();
     } catch (e) {
@@ -300,6 +311,9 @@ export function AttendancePage() {
     <Screen title={className ?? t('Attendance list')} eyebrow={data ? niceDate(data.date, { weekday: 'long', day: 'numeric', month: 'long' }) : ''} back={classId ? `/class/${classId}` : `/manage/${id}`}
       action={<button className="iconbtn" aria-label={t('Scan a member card')} onClick={() => setSheet('scan')}><ScanLine size={19} /></button>}>
       <Seg value={String(back)} onChange={(v) => setBack(Number(v))} options={[{ value: '0', label: t('Today') }, { value: '1', label: t('Yesterday') }, { value: '2', label: t('2 days ago') }]} />
+      {data?.window && !data.window.open && !data.offline && (
+        <div className="note">{t('Names can be ticked only while check-in is open, around Fajr.')}{' '}{back === 0 && t('Next: {day} at {time} your time.', { day: niceDate(localDay(data.window.opens), { weekday: 'long' }), time: timeIn(data.window.opens, Intl.DateTimeFormat().resolvedOptions().timeZone) })}</div>
+      )}
       {(waiting > 0 || data?.offline) && (
         <div className="note between">
           <span className="row"><WifiOff size={18} /> <span>{waiting > 0 ? tn(waiting, '{n} tick saved on this phone, waiting for a signal.', '{n} ticks saved on this phone, waiting for a signal.') : t('No signal. Showing the list saved on this phone.')}</span></span>
@@ -380,7 +394,8 @@ function AddPerson({ mosqueId, onClose, onAdded }: { mosqueId: string; onClose: 
         <button className="btn block" disabled={act.busy || !name.trim()}
           onClick={() => act.run(async () => {
             const r = await api<{ id: string }>(`/mosques/${mosqueId}/roster`, { body: { name, grp } });
-            if (markNow) await api(`/mosques/${mosqueId}/mark`, { body: { striverId: r.id } });
+            // The name is added even when check-in is closed and the tick is refused.
+            if (markNow) await api(`/mosques/${mosqueId}/mark`, { body: { striverId: r.id } }).catch(() => {});
             onAdded();
           })}>
           {t('Add')}

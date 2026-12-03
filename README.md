@@ -38,7 +38,7 @@ Check in for Fajr at your mosque, keep your streak, win your mosque's podium, an
 
 **Sponsors**: anyone can offer to sponsor, choose how (prizes, breakfast, funds, vouchers), and choose who may contact them: every mosque in their country, or one mosque. Only mosque and organisation admins see their contact details. A mosque can also keep a prize wish-list ("2 bicycles"): a sponsor offers an item, and once the admin confirms the gift their name is thanked on the mosque's page, its challenges and the mosque screen.
 
-**For the owner**: approve mosques for the world leaderboard, suspend a mosque, start seasons, handle reports, remove sponsor offers.
+**For the owner**: an overview of activity (today, the last 7 and 14 days, ages, countries), approve, suspend or delete a mosque and see its admins, find an account, set a new password for someone who is locked out, sign an account out or delete it, a notice shown to everyone, pausing new sign-ups, CSV downloads of accounts and mosques, seasons, reports, sponsor offers, and a system panel with the database answer time.
 
 ## Languages
 
@@ -65,12 +65,13 @@ The seed creates a demo account: `demo@rijalalfajr.app` / `fajr-demo-1`. To give
 
 Check-in and the "I'm awake" button only open around Fajr. To see the demo as it looks at dawn at any hour, start the local server with a pretend time, a few minutes after Fajr at the demo mosque: `DEMO_NOW=2026-11-27T05:58:00Z npm start` (use today's date).
 
-To try check-in outside Fajr hours, turn on **Practice mode** in the mosque's settings.
+A check-in is recorded only inside the mosque's Fajr window. To rehearse the steps outside Fajr hours, turn on **Practice mode** in the mosque's settings: the steps run and nothing is recorded.
 
 ```bash
 npm test         # API tests: check-in rules, QR expiry, location, leaderboards, challenges and the rest
 npm run build    # type-check and build to dist/
 npm start        # serve the built app and the API together on port 8787
+npm run load     # stress test against an empty test database (DATABASE_URL), never real data
 ```
 
 ## Deploy
@@ -102,6 +103,7 @@ Without a database the site still opens, and the app says it is not connected ye
 | `server/security.ts` | Passwords, sessions, the signed QR codes |
 | `server/board.ts` | Streaks, ranking, badges, milestones, weekly awards, attendance patterns |
 | `server/db.ts` | The schema and the two database drivers |
+| `server/cache.ts` | The short in-memory cache and the rate limiter |
 | `src/pages/` | One file per screen (`Social.tsx` and `Staff.tsx` hold the community and staff features) |
 | `src/ui.tsx` | Shared pieces: session, podium, QR display, camera scanner |
 | `src/lib/i18n.tsx` | The language list and the translation functions |
@@ -110,12 +112,14 @@ Without a database the site still opens, and the app says it is not connected ye
 | `public/sw.js` | Keeps the app shell on the phone so it opens offline |
 | `about/` | The about page |
 | `tests/` | API tests |
+| `scripts/load.ts` | The stress test |
 
 Ranking is by days attended, then longest streak, then earliest average arrival.
 
 ## Before a public launch
 
-- Add rate limiting to sign-up and sign-in.
+- Put the database on a plan that does not go to sleep, in the same region as the API (`regions` in `vercel.json`).
+- Add a Vercel Firewall rate-limit rule on `/api/auth/*` (sign-up and sign-in are already limited in code, per server copy).
 - Add password reset by email (needs an email service and a domain).
 - Have the privacy and rules pages checked for your country.
 

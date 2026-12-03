@@ -3355,3 +3355,84 @@ button.item:active {
 .l-guide-text > span { color: var(--ink-2); font-size: 16px; line-height: 1.45; }
 .l-guide-text em { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 12px; padding: 11px 18px; border-radius: 999px; background: var(--btn-bg); color: var(--btn-ink); font-style: normal; font-weight: 700; font-size: 15px; }
 @media (max-width: 720px) { .l-guide-grid { grid-template-columns: 1fr; } }
+
+/* ---------- owner console ---------- */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.tiles div {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tiles b {
+  font-size: 24px;
+  line-height: 1.15;
+}
+.tiles span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.hbars {
+  display: grid;
+  gap: 9px;
+}
+.hbars > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 34%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.hbars b {
+  min-width: 2ch;
+  text-align: end;
+}
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  font-size: 14.5px;
+}
+.kv > span {
+  color: var(--ink-3);
+}
+.kv > b {
+  font-weight: 650;
+  text-align: end;
+  min-width: 0;
+}
+.searchbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card, transparent);
+  color: var(--ink-3);
+}
+.searchbox input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 11px 0;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+.searchbox:focus-within {
+  border-color: var(--accent);
+}
+button.item {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Globe, Landmark, ScanLine, Sunrise, User } from 'lucide-react';
 import { Loading, useSession } from './ui';
@@ -11,15 +11,26 @@ import { WorldPage } from './pages/World';
 import { MePage } from './pages/Me';
 import { ChallengePage, ChallengeEdit } from './pages/Challenge';
 import { OrgPage } from './pages/Org';
-import { ManagePage, AttendancePage, ScreenPage, PrintPage } from './pages/Manage';
-import { MosqueSettings } from './pages/MosqueSettings';
-import { OwnerPage } from './pages/Owner';
-import { PrivacyPage, RulesPage } from './pages/Legal';
 import { MosqueSponsors, SponsorPage } from './pages/Sponsor';
 import { BuddiesPage, KidsPage, ReviewPage } from './pages/Personal';
 import { CertificatesPage, ClassPage, ClassesPage, EmbedPage } from './pages/Community';
-import { ImportPage, MissingPage, WishesPage } from './pages/Staff';
 import { t } from './lib/i18n';
+
+// Screens only staff and the owner open are fetched when first opened, so everyone else starts with less to download.
+const manage = () => import('./pages/Manage');
+const staff = () => import('./pages/Staff');
+const legal = () => import('./pages/Legal');
+const ManagePage = lazy(() => manage().then((m) => ({ default: m.ManagePage })));
+const AttendancePage = lazy(() => manage().then((m) => ({ default: m.AttendancePage })));
+const ScreenPage = lazy(() => manage().then((m) => ({ default: m.ScreenPage })));
+const PrintPage = lazy(() => manage().then((m) => ({ default: m.PrintPage })));
+const MosqueSettings = lazy(() => import('./pages/MosqueSettings').then((m) => ({ default: m.MosqueSettings })));
+const OwnerPage = lazy(() => import('./pages/Owner').then((m) => ({ default: m.OwnerPage })));
+const ImportPage = lazy(() => staff().then((m) => ({ default: m.ImportPage })));
+const MissingPage = lazy(() => staff().then((m) => ({ default: m.MissingPage })));
+const WishesPage = lazy(() => staff().then((m) => ({ default: m.WishesPage })));
+const PrivacyPage = lazy(() => legal().then((m) => ({ default: m.PrivacyPage })));
+const RulesPage = lazy(() => legal().then((m) => ({ default: m.RulesPage })));
 
 function Nav() {
   return (
@@ -96,6 +107,7 @@ export function App() {
   const guest = !me && !/^\/(c\/|privacy|rules)/.test(path);
   return (
     <div className={`shell${bare && !guest ? ' bare' : ''}`}>
+      <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/" element={<TodayPage />} />
         <Route path="/i/:code" element={<Invite />} />
@@ -133,6 +145,7 @@ export function App() {
         <Route path="/rules" element={<RulesPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       {guest ? <GuestBar /> : !bare && <Nav />}
     </div>
   );

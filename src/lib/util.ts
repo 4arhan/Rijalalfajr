@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, type Win } from '../api';
+import { ApiError, keepShown, lastShown, noteGets, type Win } from '../api';
 import { dateLocale, t, tn } from './i18n';
 
-/** Load data for a screen, with reload. */
+/**
+ * Load data for a screen, with reload. A screen that has been open before shows what it
+ * showed last time straight away, and swaps in the fresh answer when it arrives, so moving
+ * between tabs does not start from a blank screen each time.
+ */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -11,9 +15,24 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   fnRef.current = fn;
   useEffect(() => {
     let live = true;
-    fnRef.current().then(
-      (d) => live && (setData(d), setError(null)),
-      (e) => live && setError(e instanceof ApiError ? e : new ApiError(0, 'error', String(e?.message ?? e))),
+    const [promise, gets] = noteGets(() => fnRef.current());
+    // The same loader asking for the same things gives the same kind of answer.
+    const key = gets.length ? `${fnRef.current.toString()}|${gets.join('|')}` : null;
+    const before = key ? lastShown<T>(key) : undefined;
+    if (before !== undefined) {
+      setData(before);
+      setError(null);
+    }
+    promise.then(
+      (d) => {
+        if (key) keepShown(key, d);
+        if (live) {
+          setData(d);
+          setError(null);
+        }
+      },
+      // With something already on the screen, a failed refresh leaves it there.
+      (e) => live && before === undefined && setError(e instanceof ApiError ? e : new ApiError(0, 'error', String(e?.message ?? e))),
     );
     return () => {
       live = false;

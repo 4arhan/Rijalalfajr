@@ -10,12 +10,39 @@ const TOKEN_KEY = 'raf.token';
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t: string | null) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
+// What screens asked for while they were being opened, so a screen opened a second time can
+// show what it showed before while the fresh answer is on its way. See useLoad.
+let asked: string[] | null = null;
+const shown = new Map<string, unknown>();
+
+/** Run a loader and note which things it asked for straight away. */
+export function noteGets<T>(run: () => T): [T, string[]] {
+  const before = asked;
+  const mine: string[] = (asked = []);
+  try {
+    return [run(), mine];
+  } finally {
+    asked = before;
+  }
+}
+export const lastShown = <T>(key: string) => shown.get(key) as T | undefined;
+export function keepShown(key: string, value: unknown) {
+  shown.delete(key);
+  shown.set(key, value);
+  // Oldest out first, so a long session does not grow without end.
+  if (shown.size > 120) shown.delete(shown.keys().next().value!);
+}
+/** Called when the account changes: nothing of one person's is shown to the next. */
+export const forgetShown = () => shown.clear();
+
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<T> {
   const token = getToken();
+  const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
+  if (method === 'GET' && !opts.raw) asked?.push(path);
   let res: Response;
   try {
     res = await fetch('/api' + path, {
-      method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
+      method,
       headers: {
         ...(opts.body === undefined ? {} : { 'content-type': 'application/json' }),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -50,12 +77,15 @@ export interface Striver {
   anonymous: boolean;
   cardCode: string;
   weeklyGoal: number;
+  age: number | null;
 }
 export interface Me {
   user: { id: string; email: string; name: string; owner: boolean; inviteCode: string; familyName: string | null };
   strivers: Striver[];
   staff: { id: string; name: string; role: 'admin' | 'volunteer' }[];
   orgs: { id: string; name: string }[];
+  /** A line from the app's owner, shown to everyone on the Today screen. */
+  notice: string | null;
 }
 export interface Mosque {
   id: string;
