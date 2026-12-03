@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const BASE = 'http://localhost:8787';
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: 'reduce', timezoneId: 'Europe/London' });
+  await ctx.addInitScript(() => { localStorage.setItem('raf.theme', 'light'); localStorage.setItem('raf.lang', 'en'); localStorage.setItem('raf.install', '1'); });
+  const p = await ctx.newPage();
+  await p.goto(BASE + '/');
+  await p.getByLabel('Your name').waitFor();
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: __dirname + '/raw/u-landing.png' });
+  await p.getByLabel('Your name').fill('Hamza Siddiqui');
+  await p.getByLabel('Email').fill('hamza.s@example.com');
+  await p.getByLabel('Password').fill('password123');
+  await p.getByLabel('Your name').evaluate((el) => { el.closest('form').scrollIntoView({ block: 'start' }); window.scrollBy(0, -90); });
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: __dirname + '/raw/u-signup.png' });
+  await browser.close();
+  console.log('ok');
+})().catch((e) => { console.error('CRASH', e.message.split('\n').slice(0, 5).join('\n')); process.exit(1); });
