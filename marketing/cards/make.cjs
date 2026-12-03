@@ -537,7 +537,7 @@ function card(c) {
   </g>
   <g stroke="${sky.b}" stroke-width=".28" stroke-linecap="round"><path d="M13 75.300H37.300M45.3 75.300H56.5"/></g>
   ${dots}
-  <text x="31.5" y="83.55" font-size="1.65" font-weight="600" letter-spacing=".26" text-anchor="middle" fill="${sky.ink}" opacity=".85">RIJAL AL-FAJR  ·  RIJALALFAJR.APP</text>
+  <text x="31.5" y="83.55" font-size="1.65" font-weight="600" letter-spacing=".26" text-anchor="middle" fill="${sky.ink}" opacity=".85">RIJAL AL-FAJR</text>
 </svg>`;
 }
 
@@ -643,7 +643,7 @@ function chart() {
   ${cells}
   <text x="20" y="279" font-size="5" font-weight="600" fill="#1b3fae">My name</text><path d="M43 279.600H120" stroke="#5f7bff" stroke-width=".4" stroke-linecap="round"/>
   <text x="128" y="279" font-size="5" font-weight="600" fill="#b3156a">I started on</text><path d="M158 279.600H190" stroke="#ff5fa8" stroke-width=".4" stroke-linecap="round"/>
-  <text x="105" y="289.5" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">RIJAL AL-FAJR  ·  RIJALALFAJR.APP</text>
+  <text x="105" y="289.5" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">RIJAL AL-FAJR</text>
 </svg>`;
 }
 
