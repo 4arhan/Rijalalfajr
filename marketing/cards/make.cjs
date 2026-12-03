@@ -85,19 +85,19 @@ const CARDS = [
 // In the text, *stars* make words bold and a new line starts a new paragraph.
 const LESSONS = [
   {
-    title: 'A river at your door', art: 'river', src: 'Sahih al-Bukhari 528 · Sahih Muslim 667',
-    cards: [
-      { text: 'The Prophet ﷺ asked his companions:\n“Imagine there is *a river at your door*, and you bathe in it *five times every day*. Would any dirt be left on you?”\nThey said: “No dirt would be left at all!”' },
-      { text: 'He ﷺ said:\n*“That is like the five daily prayers. With them, Allah wipes away sins.”*', chips: ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] },
-      { ask: 'Can you name the five prayers in order? Why is salah like a river?', mission: 'Draw a river and write the five prayers beside it.' },
-    ],
-  },
-  {
     title: 'Safe with Allah', art: 'shieldStar', src: 'Sahih Muslim 657',
     cards: [
       { text: 'The Prophet ﷺ said:\n*“Whoever prays the morning prayer is under the protection of Allah.”*\nPray Fajr, and you start your day in Allah’s care!' },
       { when: 'Learn the hadith by heart', ar: 'مَنْ صَلَّى الصُّبْحَ فَهُوَ فِي ذِمَّةِ اللَّهِ', tr: 'Man sallas-subha fa huwa fi dhimmatillah', mean: '“Whoever prays the morning prayer is under the protection of Allah.”' },
       { ask: 'What does it mean to be under Allah’s protection? Who is the best protector of all?', mission: 'After Fajr, say “Alhamdulillah” for a new day in Allah’s care.' },
+    ],
+  },
+  {
+    title: 'A river at your door', art: 'river', src: 'Sahih al-Bukhari 528 · Sahih Muslim 667',
+    cards: [
+      { text: 'The Prophet ﷺ asked his companions:\n“Imagine there is *a river at your door*, and you bathe in it *five times every day*. Would any dirt be left on you?”\nThey said: “No dirt would be left at all!”' },
+      { text: 'He ﷺ said:\n*“That is like the five daily prayers. With them, Allah wipes away sins.”*', chips: ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] },
+      { ask: 'Can you name the five prayers in order? Why is salah like a river?', mission: 'Draw a river and write the five prayers beside it.' },
     ],
   },
   {
