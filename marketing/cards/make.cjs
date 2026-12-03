@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const mosque = process.argv[2] || 'Virgin Mary Mosque';
+const mosque = (require.main === module && process.argv[2]) || process.env.MOSQUE || 'Virgin Mary Mosque';
 const slug = mosque.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const font = fs.readFileSync(path.join(__dirname, 'fonts/fredoka-latin-wght-normal.woff2')).toString('base64');
 const naskh = fs.readFileSync(path.join(__dirname, 'fonts/noto-naskh-arabic-arabic-wght-normal.woff2')).toString('base64');
@@ -795,7 +795,7 @@ async function measure(browser) {
   return sizes;
 }
 
-(async () => {
+async function main() {
   const browser = await chromium.launch();
   const out = (name) => path.join(__dirname, name);
   const pdf = async (html, name) => {
@@ -855,4 +855,8 @@ async function measure(browser) {
   await wall.locator('#wall').screenshot({ path: out(`${slug}-40-days-preview.png`) });
   await browser.close();
   console.log(`made ${DAYS} cards for ${mosque}`);
-})();
+}
+
+// Run as a program, this makes the files. Required from another script, it lends out its parts.
+if (require.main === module) main();
+else module.exports = { mosque, DAYS, CARDS, LESSONS, FINALE, KINDS, SKIES, GRAND, ART, lessonOf, card, back, chart, guide, css, doc, sheet, backSheet, fit, measure, draw, seeded, starPath, heartPath, sparklePath, face, P, C, E, R, L, T };
