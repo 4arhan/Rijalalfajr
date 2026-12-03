@@ -85,11 +85,11 @@ const CARDS = [
 // In the text, *stars* make words bold and a new line starts a new paragraph.
 const LESSONS = [
   {
-    title: 'Angels at Fajr', art: 'sunrise', src: 'Sahih al-Bukhari 555 · Sahih Muslim 632',
+    title: 'A river at your door', art: 'river', src: 'Sahih al-Bukhari 528 · Sahih Muslim 667',
     cards: [
-      { text: 'Angels come to us in turns: some by night and some by day.\nThey all *meet at Fajr*, and again at Asr. So when you pray Fajr, *the angels are there with you!*' },
-      { text: 'Then the angels of the night go up, and Allah asks them, though He knows best:\n*“How did you leave My servants?”*\nThey say: *“We left them praying, and we came to them praying.”*' },
-      { ask: 'Who comes to Fajr that we cannot see? What will they say about you today?', mission: 'Tell someone at home about the angels of Fajr.' },
+      { text: 'The Prophet ﷺ asked his companions:\n“Imagine there is *a river at your door*, and you bathe in it *five times every day*. Would any dirt be left on you?”\nThey said: “No dirt would be left at all!”' },
+      { text: 'He ﷺ said:\n*“That is like the five daily prayers. With them, Allah wipes away sins.”*', chips: ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] },
+      { ask: 'Can you name the five prayers in order? Why is salah like a river?', mission: 'Draw a river and write the five prayers beside it.' },
     ],
   },
   {
@@ -117,19 +117,19 @@ const LESSONS = [
     ],
   },
   {
-    title: 'A river at your door', art: 'river', src: 'Sahih al-Bukhari 528 · Sahih Muslim 667',
+    title: 'Closest to Allah', art: 'mat', src: 'Sahih Muslim 482 and 772',
     cards: [
-      { text: 'The Prophet ﷺ asked his companions:\n“Imagine there is *a river at your door*, and you bathe in it *five times every day*. Would any dirt be left on you?”\nThey said: “No dirt would be left at all!”' },
-      { text: 'He ﷺ said:\n*“That is like the five daily prayers. With them, Allah wipes away sins.”*', chips: ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] },
-      { ask: 'Can you name the five prayers in order? Why is salah like a river?', mission: 'Draw a river and write the five prayers beside it.' },
+      { src: 'Sahih Muslim 482', text: 'The Prophet ﷺ said:\n*“The closest a servant comes to his Lord is when he is in sujud, so make plenty of dua.”*\nWhen your forehead is on the ground, you are closest to Allah!' },
+      { src: 'Sahih Muslim 772', when: 'Say it in sujud', ar: 'سُبْحَانَ رَبِّيَ الْأَعْلَى', tr: 'Subhana Rabbiyal-A‘la', mean: '“Glory be to my Lord, the Most High.”', note: 'The Prophet ﷺ said this in his sujud.' },
+      { ask: 'When are we closest to Allah? What would you like to ask Him for?', mission: 'Make dua for your mum and dad today.' },
     ],
   },
   {
-    title: 'Ameen with the angels', art: 'ameen', src: 'Sahih al-Bukhari 780 · Sahih Muslim 410',
+    title: 'Better than the world', art: 'planet', src: 'Sahih Muslim 725 · Sahih al-Bukhari 574',
     cards: [
-      { text: 'At the end of al-Fatihah the imam says “Ameen”, *and the angels say it too!*\nThe Prophet ﷺ said: say Ameen as well, because whoever’s Ameen matches the Ameen of the angels, *his past sins are forgiven.*' },
-      { when: 'Say it after al-Fatihah', ar: 'آمِين', tr: 'Ameen', mean: 'It means: “O Allah, please answer!”', note: 'Say it together with the imam.' },
-      { ask: 'What does “Ameen” mean? Who is saying it with us at Fajr?', mission: 'At Fajr tomorrow, listen for the end of al-Fatihah and say Ameen with everyone.' },
+      { src: 'Sahih Muslim 725', text: 'The Prophet ﷺ said:\n*“The two rak‘ahs of Fajr are better than the world and everything in it.”*\nThese are the two sunnah rak‘ahs we pray before the Fajr prayer.' },
+      { src: 'Sahih al-Bukhari 574 · Sahih Muslim 635', text: 'The Prophet ﷺ said:\n*“Whoever prays the two cool prayers will enter Jannah.”*\nThe two cool prayers are *Fajr* and *Asr*.' },
+      { ask: 'If you could have anything in the whole world, what would it be? What is even better than that?', mission: 'Pray the two sunnah rak‘ahs before Fajr tomorrow.' },
     ],
   },
   {
@@ -141,11 +141,11 @@ const LESSONS = [
     ],
   },
   {
-    title: 'Closest to Allah', art: 'mat', src: 'Sahih Muslim 482 and 772',
+    title: 'Isha and Fajr', art: 'moon', src: 'Sahih Muslim 656 · Sahih al-Bukhari 615',
     cards: [
-      { src: 'Sahih Muslim 482', text: 'The Prophet ﷺ said:\n*“The closest a servant comes to his Lord is when he is in sujud, so make plenty of dua.”*\nWhen your forehead is on the ground, you are closest to Allah!' },
-      { src: 'Sahih Muslim 772', when: 'Say it in sujud', ar: 'سُبْحَانَ رَبِّيَ الْأَعْلَى', tr: 'Subhana Rabbiyal-A‘la', mean: '“Glory be to my Lord, the Most High.”', note: 'The Prophet ﷺ said this in his sujud.' },
-      { ask: 'When are we closest to Allah? What would you like to ask Him for?', mission: 'Make dua for your mum and dad today.' },
+      { src: 'Sahih Muslim 656', text: 'The Prophet ﷺ said: whoever prays *Isha in congregation*, it is as if he prayed *half the night*. And whoever prays *Fajr in congregation*, it is as if he prayed *the whole night!*' },
+      { src: 'Sahih al-Bukhari 615', text: 'The Prophet ﷺ said: if people knew the reward of praying Isha and Fajr in congregation, *they would come to them even if they had to crawl!*' },
+      { ask: 'Why are Isha and Fajr the hardest prayers to come to? What makes them so special?', mission: 'Pray Isha tonight, then go to bed early, ready for Fajr.' },
     ],
   },
   {
@@ -173,19 +173,19 @@ const LESSONS = [
     ],
   },
   {
-    title: 'Isha and Fajr', art: 'moon', src: 'Sahih Muslim 656 · Sahih al-Bukhari 615',
+    title: 'Angels at Fajr', art: 'sunrise', src: 'Sahih al-Bukhari 555 · Sahih Muslim 632',
     cards: [
-      { src: 'Sahih Muslim 656', text: 'The Prophet ﷺ said: whoever prays *Isha in congregation*, it is as if he prayed *half the night*. And whoever prays *Fajr in congregation*, it is as if he prayed *the whole night!*' },
-      { src: 'Sahih al-Bukhari 615', text: 'The Prophet ﷺ said: if people knew the reward of praying Isha and Fajr in congregation, *they would come to them even if they had to crawl!*' },
-      { ask: 'Why are Isha and Fajr the hardest prayers to come to? What makes them so special?', mission: 'Pray Isha tonight, then go to bed early, ready for Fajr.' },
+      { text: 'Angels come to us in turns: some by night and some by day.\nThey all *meet at Fajr*, and again at Asr. So when you pray Fajr, *the angels are there with you!*' },
+      { text: 'Then the angels of the night go up, and Allah asks them, though He knows best:\n*“How did you leave My servants?”*\nThey say: *“We left them praying, and we came to them praying.”*' },
+      { ask: 'Who comes to Fajr that we cannot see? What will they say about you today?', mission: 'Tell someone at home about the angels of Fajr.' },
     ],
   },
   {
-    title: 'Better than the world', art: 'planet', src: 'Sahih Muslim 725 · Sahih al-Bukhari 574',
+    title: 'Ameen with the angels', art: 'ameen', src: 'Sahih al-Bukhari 780 · Sahih Muslim 410',
     cards: [
-      { src: 'Sahih Muslim 725', text: 'The Prophet ﷺ said:\n*“The two rak‘ahs of Fajr are better than the world and everything in it.”*\nThese are the two sunnah rak‘ahs we pray before the Fajr prayer.' },
-      { src: 'Sahih al-Bukhari 574 · Sahih Muslim 635', text: 'The Prophet ﷺ said:\n*“Whoever prays the two cool prayers will enter Jannah.”*\nThe two cool prayers are *Fajr* and *Asr*.' },
-      { ask: 'If you could have anything in the whole world, what would it be? What is even better than that?', mission: 'Pray the two sunnah rak‘ahs before Fajr tomorrow.' },
+      { text: 'At the end of al-Fatihah the imam says “Ameen”, *and the angels say it too!*\nThe Prophet ﷺ said: say Ameen as well, because whoever’s Ameen matches the Ameen of the angels, *his past sins are forgiven.*' },
+      { when: 'Say it after al-Fatihah', ar: 'آمِين', tr: 'Ameen', mean: 'It means: “O Allah, please answer!”', note: 'Say it together with the imam.' },
+      { ask: 'What does “Ameen” mean? Who is saying it with us at Fajr?', mission: 'At Fajr tomorrow, listen for the end of al-Fatihah and say Ameen with everyone.' },
     ],
   },
 ];
