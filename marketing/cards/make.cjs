@@ -1,11 +1,15 @@
 // Makes the "40 Days of Fajr" collector cards for a mosque: one card for each day.
+// The front is the card to collect. The back teaches: thirteen short lessons of three days each
+// (did you know, learn it, talk about it) and a last word on day 40. See LESSONS below.
 //   node marketing/cards/make.cjs "Virgin Mary Mosque"
 // It writes, next to this file:
-//   <mosque>-40-days-full-set.pdf        one of each card, to print one set
-//   <mosque>-40-days-print-by-day.pdf    a page for each day with nine of that day's card
+//   <mosque>-40-days-full-set.pdf        one of each card, front then back, to print one set on both sides
+//   <mosque>-40-days-print-by-day.pdf    for each day, a page of nine fronts and then a page of nine backs
+//   <mosque>-40-days-lesson-guide.pdf    every lesson and its source on three pages, for the imam and teachers
 //   <mosque>-40-days-collector-chart.pdf a chart for a child to colour in
-//   <mosque>-40-days-preview.png         all forty at a glance
-//   png/                                 each card as a picture, about 600 dots per inch
+//   <mosque>-40-days-preview.png         all forty fronts at a glance
+//   <mosque>-40-days-lessons-preview.png all forty backs at a glance
+//   png/                                 each front and back as a picture, about 600 dots per inch
 // Everything in the PDFs is drawn as shapes and type, not pictures, so it prints sharp at any size.
 const { chromium } = require('playwright');
 const fs = require('node:fs');
@@ -14,6 +18,7 @@ const path = require('node:path');
 const mosque = process.argv[2] || 'Virgin Mary Mosque';
 const slug = mosque.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const font = fs.readFileSync(path.join(__dirname, 'fonts/fredoka-latin-wght-normal.woff2')).toString('base64');
+const naskh = fs.readFileSync(path.join(__dirname, 'fonts/noto-naskh-arabic-arabic-wght-normal.woff2')).toString('base64');
 const DAYS = 40;
 
 // ---------- colours ----------
@@ -72,6 +77,137 @@ const CARDS = [
   ['One More Dawn', 'Tomorrow is the big day!', 'calendar'],
   ['Champion of Fajr', '40 days of Fajr. Masha’Allah!', 'grand', 'All 40 days'],
 ].map(([title, line, art, tag], i) => ({ n: i + 1, title, line, art, tag }));
+
+// ---------- the lessons on the backs ----------
+// Thirteen lessons, three days each: day one tells it, day two is to learn or say, day three is to talk about.
+// Everything is from the Quran, Sahih al-Bukhari or Sahih Muslim, and each card prints where it is from.
+// The words are made simple for small children: have someone of knowledge read them before you print.
+// In the text, *stars* make words bold and a new line starts a new paragraph.
+const LESSONS = [
+  {
+    title: 'Angels at Fajr', art: 'sunrise', src: 'Sahih al-Bukhari 555 · Sahih Muslim 632',
+    cards: [
+      { text: 'Angels come to us in turns: some by night and some by day.\nThey all *meet at Fajr*, and again at Asr. So when you pray Fajr, *the angels are there with you!*' },
+      { text: 'Then the angels of the night go up, and Allah asks them, though He knows best:\n*“How did you leave My servants?”*\nThey say: *“We left them praying, and we came to them praying.”*' },
+      { ask: 'Who comes to Fajr that we cannot see? What will they say about you today?', mission: 'Tell someone at home about the angels of Fajr.' },
+    ],
+  },
+  {
+    title: 'Safe with Allah', art: 'shieldStar', src: 'Sahih Muslim 657',
+    cards: [
+      { text: 'The Prophet ﷺ said:\n*“Whoever prays the morning prayer is under the protection of Allah.”*\nPray Fajr, and you start your day in Allah’s care!' },
+      { when: 'Learn the hadith by heart', ar: 'مَنْ صَلَّى الصُّبْحَ فَهُوَ فِي ذِمَّةِ اللَّهِ', tr: 'Man sallas-subha fa huwa fi dhimmatillah', mean: '“Whoever prays the morning prayer is under the protection of Allah.”' },
+      { ask: 'What does it mean to be under Allah’s protection? Who is the best protector of all?', mission: 'After Fajr, say “Alhamdulillah” for a new day in Allah’s care.' },
+    ],
+  },
+  {
+    title: 'The three knots', art: 'pillow', src: 'Sahih al-Bukhari 1142 · Sahih Muslim 776',
+    cards: [
+      { text: 'While you sleep, Shaytan ties *three knots* at the back of your head. On each one he says: “The night is long, so stay asleep!”\nRemember Allah: *one knot opens.* Make wudu: *two are open.* Pray: *all three are open*, and you start the day *lively and happy!*' },
+      { src: 'Sahih al-Bukhari 6312', when: 'Say it when you wake up', ar: 'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ', tr: 'Alhamdu lillahil-ladhi ahyana ba‘da ma amatana wa ilayhin-nushur', mean: '“All praise is for Allah, who gave us life after He took it away, and to Him we will be raised again.”', note: 'Remembering Allah opens the first knot!' },
+      { ask: 'Which knot is the hardest to open? What helps you get out of bed for Fajr?', mission: 'Tomorrow, say the waking-up dua as soon as you open your eyes.' },
+    ],
+  },
+  {
+    title: 'Wudu makes you shine', art: 'drop', src: 'Sahih Muslim 244 · Sahih al-Bukhari 136',
+    cards: [
+      { src: 'Sahih Muslim 244', text: 'The Prophet ﷺ told us: when you wash your face, your hands and your feet in wudu, the wrong things they did *wash away with the water*, right down to *the last drop*, until you come out clean of sins!' },
+      { src: 'Sahih al-Bukhari 136 · Sahih Muslim 246', text: 'On the Day of Judgement, the followers of Prophet Muhammad ﷺ will be called with *bright, shining faces, hands and feet*, glowing from the traces of their wudu.' },
+      { ask: 'Which parts of you will shine on the Day of Judgement? Why?', mission: 'Make your wudu slowly and carefully today, and show someone at home how you do it.' },
+    ],
+  },
+  {
+    title: 'A river at your door', art: 'river', src: 'Sahih al-Bukhari 528 · Sahih Muslim 667',
+    cards: [
+      { text: 'The Prophet ﷺ asked his companions:\n“Imagine there is *a river at your door*, and you bathe in it *five times every day*. Would any dirt be left on you?”\nThey said: “No dirt would be left at all!”' },
+      { text: 'He ﷺ said:\n*“That is like the five daily prayers. With them, Allah wipes away sins.”*', chips: ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] },
+      { ask: 'Can you name the five prayers in order? Why is salah like a river?', mission: 'Draw a river and write the five prayers beside it.' },
+    ],
+  },
+  {
+    title: 'Ameen with the angels', art: 'ameen', src: 'Sahih al-Bukhari 780 · Sahih Muslim 410',
+    cards: [
+      { text: 'At the end of al-Fatihah the imam says “Ameen”, *and the angels say it too!*\nThe Prophet ﷺ said: say Ameen as well, because whoever’s Ameen matches the Ameen of the angels, *his past sins are forgiven.*' },
+      { when: 'Say it after al-Fatihah', ar: 'آمِين', tr: 'Ameen', mean: 'It means: “O Allah, please answer!”', note: 'Say it together with the imam.' },
+      { ask: 'What does “Ameen” mean? Who is saying it with us at Fajr?', mission: 'At Fajr tomorrow, listen for the end of al-Fatihah and say Ameen with everyone.' },
+    ],
+  },
+  {
+    title: 'Every step counts', art: 'steps', src: 'Sahih Muslim 666 · Sahih al-Bukhari 647',
+    cards: [
+      { src: 'Sahih Muslim 666', text: 'The Prophet ﷺ said: if you make wudu at home and then walk to the masjid to pray, *one step wipes away a sin* and *the next step lifts you up a level!*' },
+      { src: 'Sahih al-Bukhari 647 · Sahih Muslim 649', text: 'After you pray, stay in your place for a little while. The angels keep making dua for you:', ar: 'اللَّهُمَّ صَلِّ عَلَيْهِ، اللَّهُمَّ ارْحَمْهُ', kind: 'learn', tr: 'Allahumma salli ‘alayh,\nAllahummar-hamh', mean: '“O Allah, bless him.\nO Allah, have mercy on him.”' },
+      { ask: 'How many steps is it from your door to the masjid? What happens with each one?', mission: 'Count your steps on the way to Fajr tomorrow.' },
+    ],
+  },
+  {
+    title: 'Closest to Allah', art: 'mat', src: 'Sahih Muslim 482 and 772',
+    cards: [
+      { src: 'Sahih Muslim 482', text: 'The Prophet ﷺ said:\n*“The closest a servant comes to his Lord is when he is in sujud, so make plenty of dua.”*\nWhen your forehead is on the ground, you are closest to Allah!' },
+      { src: 'Sahih Muslim 772', when: 'Say it in sujud', ar: 'سُبْحَانَ رَبِّيَ الْأَعْلَى', tr: 'Subhana Rabbiyal-A‘la', mean: '“Glory be to my Lord, the Most High.”', note: 'The Prophet ﷺ said this in his sujud.' },
+      { ask: 'When are we closest to Allah? What would you like to ask Him for?', mission: 'Make dua for your mum and dad today.' },
+    ],
+  },
+  {
+    title: 'Two light words', art: 'tasbih', src: 'Sahih al-Bukhari 6406 · Sahih Muslim 2694',
+    cards: [
+      { text: 'The Prophet ﷺ said there are two phrases that are *light on the tongue*, *heavy on the scale* of good deeds, and *loved by the Most Merciful*.\nDo you know what they are?' },
+      { when: 'The two light words', ar: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ', tr: 'SubhanAllahi wa bihamdih,\nSubhanAllahil-‘Azim', mean: '“Glory and praise be to Allah.\nGlory be to Allah, the Almighty.”' },
+      { ask: 'Why do you think Allah loves these words? When could you say them?', mission: 'Say them on your way to Fajr, and teach them to someone at home.' },
+    ],
+  },
+  {
+    title: 'Allah is near', art: 'heart', src: 'Quran 2:186 · Sahih Muslim 2733',
+    cards: [
+      { src: 'The meaning of Quran 2:186', text: 'Allah says in the Quran:\n*“I am near. I answer the call of the one who calls on Me.”*\nYou can make dua at any time, in any place. Allah always hears you.' },
+      { src: 'Sahih Muslim 2733', text: 'The Prophet ﷺ told us: when you make dua for a friend who is not there, an angel is with you and says:\n*“Ameen, and the same for you!”*' },
+      { ask: 'What good thing would you ask Allah to give your best friend?', mission: 'Secret mission: make dua for a friend today, and don’t tell them!' },
+    ],
+  },
+  {
+    title: 'Wonders of the angels', art: 'lantern', src: 'Sahih al-Bukhari 6408 · Sahih Muslim 2689',
+    cards: [
+      { src: 'Sahih Muslim 2996', text: 'The Prophet ﷺ said:\n*“The angels were created from light.”*\nWe cannot see them, but they are real. Believing in the angels is part of our iman.' },
+      { src: 'Sahih al-Bukhari 4857 · Sahih Muslim 174', text: 'The Prophet ﷺ saw the angel Jibril, and he had\n*six hundred wings!*\nSubhanAllah! How amazing is everything Allah creates.' },
+      { fact: 'Angels go around looking for people who are remembering Allah. When they find them, they *surround them with their wings!*', ask: 'Where could the angels find us remembering Allah?', mission: 'Remember Allah with your family today.' },
+    ],
+  },
+  {
+    title: 'Isha and Fajr', art: 'moon', src: 'Sahih Muslim 656 · Sahih al-Bukhari 615',
+    cards: [
+      { src: 'Sahih Muslim 656', text: 'The Prophet ﷺ said: whoever prays *Isha in congregation*, it is as if he prayed *half the night*. And whoever prays *Fajr in congregation*, it is as if he prayed *the whole night!*' },
+      { src: 'Sahih al-Bukhari 615', text: 'The Prophet ﷺ said: if people knew the reward of praying Isha and Fajr in congregation, *they would come to them even if they had to crawl!*' },
+      { ask: 'Why are Isha and Fajr the hardest prayers to come to? What makes them so special?', mission: 'Pray Isha tonight, then go to bed early, ready for Fajr.' },
+    ],
+  },
+  {
+    title: 'Better than the world', art: 'planet', src: 'Sahih Muslim 725 · Sahih al-Bukhari 574',
+    cards: [
+      { src: 'Sahih Muslim 725', text: 'The Prophet ﷺ said:\n*“The two rak‘ahs of Fajr are better than the world and everything in it.”*\nThese are the two sunnah rak‘ahs we pray before the Fajr prayer.' },
+      { src: 'Sahih al-Bukhari 574 · Sahih Muslim 635', text: 'The Prophet ﷺ said:\n*“Whoever prays the two cool prayers will enter Jannah.”*\nThe two cool prayers are *Fajr* and *Asr*.' },
+      { ask: 'If you could have anything in the whole world, what would it be? What is even better than that?', mission: 'Pray the two sunnah rak‘ahs before Fajr tomorrow.' },
+    ],
+  },
+];
+const FINALE = {
+  title: 'Keep going!', art: 'grand', src: 'Sahih al-Bukhari 6464 · Sahih Muslim 783',
+  text: '*40 days of Fajr.* Masha’Allah!\nThe Prophet ﷺ said:\n*“The deeds most loved by Allah are those done regularly, even if they are small.”*',
+  ask: 'What will you keep doing after today?',
+};
+// The three kinds of back, and the last one. a, b, c colour the top band; tint is the paper.
+const KINDS = {
+  know: { label: 'Did you know?', a: '#1c3bc9', b: '#3d7bff', c: '#6fa8ff', ink: '#1a2f9c', pop: K, dot: '#ff4fa3', tint: '#eef4ff', soft: '#cfe0ff' },
+  learn: { label: 'Learn it', a: '#e3207c', b: '#ff66ad', c: '#ff9ccb', ink: '#a80f57', pop: B, dot: '#2f6bff', tint: '#fff0f7', soft: '#ffd0e6' },
+  say: { label: 'Say it', a: '#e3207c', b: '#ff66ad', c: '#ff9ccb', ink: '#a80f57', pop: B, dot: '#2f6bff', tint: '#fff0f7', soft: '#ffd0e6' },
+  talk: { label: 'Talk about it', a: '#c91f8a', b: '#8d55ee', c: '#4c88ff', ink: '#5a1f9a', pop: B, dot: '#ff4fa3', tint: '#f5f0ff', soft: '#e0d4ff' },
+  finale: { label: 'You did it!', a: '#141f78', b: '#7a3fe0', c: '#ff5fa8', ink: '#141f78', pop: K, dot: '#ff4fa3', tint: '#fff9e3', soft: '#ffe69a' },
+};
+/** Which lesson a day belongs to, which of its three cards it is, and what kind of back that makes. */
+function lessonOf(n) {
+  if (n === DAYS) return { lesson: FINALE, c: FINALE, kind: 'finale', li: LESSONS.length, part: 0 };
+  const li = Math.floor((n - 1) / 3), part = (n - 1) % 3, lesson = LESSONS[li], c = lesson.cards[part];
+  return { lesson, c, li, part, kind: part === 2 ? 'talk' : c.kind || (c.ar ? 'say' : part === 0 ? 'know' : 'learn') };
+}
 
 // ---------- drawing helpers ----------
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -281,6 +417,14 @@ const ART = {
     R(13, 18, 74, 72, 11, W), P('M13 42V29a11 11 0 0 1 11-11h52a11 11 0 0 1 11 11v13z', p.pop, { o: false }),
     L('M32 9v15M68 9v15', Y2, 7), T(p.n, 50, 79, 34, p.ink), P(starPath(50, 30.5, 5.5, 2.4), W, { o: false }),
   ],
+  river: () => [
+    L('M9 30q10.2-12 20.5 0t20.5 0 20.5 0 20.5 0', W, 8.5), L('M9 52q10.2-12 20.5 0t20.5 0 20.5 0 20.5 0', '#6cc6ff', 8.5), L('M9 74q10.2-12 20.5 0t20.5 0 20.5 0 20.5 0', W, 8.5),
+    P(sparklePath(86, 10, 7), Y, { o: false }), P(sparklePath(13, 92, 5.5), Y, { o: false }),
+  ],
+  ameen: (p) => [
+    P('M10 22q0-12 12-12h56q12 0 12 12v32q0 12-12 12H50L30 86V66h-8q-12 0-12-12z', W),
+    T('Ameen!', 50, 45.5, 17.5, p.ink), P(sparklePath(74, 80, 9), Y), P(sparklePath(16, 84, 6), Y, { o: false }),
+  ],
   grand: (p) => [
     L('M24 30H9v6a17 17 0 0 0 17 17M76 30h15v6a17 17 0 0 1-17 17', Y2, 7.5),
     R(44, 66, 12, 12, 0, Y2), R(24, 78, 52, 16, 7, Y2), P('M22 18h56v30a28 28 0 0 1-56 0z', Y),
@@ -385,7 +529,7 @@ function card(c) {
   <g transform="translate(${cx - 13.8} ${cy - 13.8}) scale(.276)">${draw(art)}</g>
 
   <text class="fit" data-max="50" x="31.5" y="51.15" font-size="6.3" font-weight="700" text-anchor="middle" fill="${sky.ink}" opacity=".3">${esc(c.title)}</text>
-  <text class="fit" data-max="50" x="31.5" y="50.7" font-size="6.3" font-weight="700" text-anchor="middle" fill="${grand ? `url(#gold${id})` : W}">${esc(c.title)}</text>
+  <text class="fit" data-max="50" x="31.5" y="50.7" font-size="6.3" font-weight="700" text-anchor="middle" fill="${grand ? Y : W}">${esc(c.title)}</text>
   <g class="pill"><rect x="10" y="53.1" width="43" height="5.1" rx="2.55" fill="${W}"/><text class="fit" data-max="46" x="31.5" y="56.58" font-size="2.65" font-weight="600" text-anchor="middle" fill="${sky.ink}">${esc(c.line)}</text></g>
 
   <g fill="${sky.ink}" font-weight="600" font-size="2.05">
@@ -397,31 +541,81 @@ function card(c) {
 </svg>`;
 }
 
-/** The back of every card, for printing on the other side of the sheet. */
-function back() {
-  const marks = [];
-  for (let r = 0; r < 12; r++) for (let q = 0; q < 8; q++) {
-    const x = 6.5 + q * 7.15 + (r % 2 ? 3.57 : 0), y = 7 + r * 6.7;
-    if (x > 59 || Math.hypot(x - 31.5, y - 44) < 19) continue;
-    marks.push((r + q) % 3 ? `<path d="${sparklePath(x, y, 1.15)}"/>` : `<circle cx="${f(x)}" cy="${f(y)}" r=".5"/>`);
+/** Turns a line of lesson text into HTML: *stars* become bold, and the ﷺ sign gets the Arabic font. */
+const rich = (t) => esc(t).replace(/\*(.+?)\*/g, '<b>$1</b>').replace(/ﷺ/g, '<span class="saw">ﷺ</span>');
+const paras = (t) => t.split('\n').map((l) => `<p>${rich(l)}</p>`).join('');
+const lines = (t) => t.split('\n').map(rich).join('<br>');
+const BOOK = '<svg viewBox="0 0 10 8" width="2.6mm" height="2.08mm"><path d="M.6 1.3C2.2.6 3.8.7 5 1.6 6.2.7 7.8.6 9.4 1.3v5.4C7.8 6 6.2 6.1 5 7 3.8 6.1 2.2 6 .6 6.7z" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round"/><path d="M5 1.6V7" stroke="currentColor" stroke-width=".9"/></svg>';
+
+/**
+ * The back of a day's card: 63 by 88 millimetres, the same size as the front.
+ * `size` holds the type sizes that were measured to fit, see measure().
+ */
+function back(n, size = {}) {
+  const { lesson, c, kind, li, part } = lessonOf(n);
+  const k = KINDS[kind];
+  const fin = kind === 'finale';
+  const rnd = seeded(n + 97);
+  const twinkles = Array.from({ length: 6 }, (_, i) => `<path d="${sparklePath(f(30 + rnd() * 26), f(1.8 + rnd() * 15.5), f(0.5 + rnd() * 0.75))}" opacity="${f(0.3 + rnd() * 0.35)}"/>`).join('');
+  const arLen = c.ar ? c.ar.replace(/[ً-ْٰ]/g, '').length : 0;
+
+  let body = '';
+  if (c.text) body += paras(c.text);
+  if (c.chips) body += `<div class="chips">${c.chips.map((x, i) => `<span><i>${i + 1}</i>${esc(x)}</span>`).join('')}</div>`;
+  if (c.ar) {
+    body += `${c.when ? `<span class="lab">${esc(c.when)}</span>` : ''}
+      <div class="ar ${arLen > 28 ? 'long' : arLen < 9 ? 'big' : ''}" dir="rtl" lang="ar">${esc(c.ar)}</div>
+      <p class="tr">${lines(c.tr)}</p><p class="mean">${lines(c.mean)}</p>${c.note ? `<p class="note">${rich(c.note)}</p>` : ''}`;
   }
-  return `<svg class="card" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 63 88" width="63mm" height="88mm" font-family="Fredoka">
-  <defs><linearGradient id="backsky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c3bc9"/><stop offset=".5" stop-color="#6a63f2"/><stop offset="1" stop-color="#ff5fa8"/></linearGradient>
-  <linearGradient id="backsun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe98f"/><stop offset="1" stop-color="${Y2}"/></linearGradient></defs>
-  <rect width="63" height="88" fill="${W}"/>
-  <rect x="2.5" y="2.5" width="58" height="83" rx="3.4" fill="url(#backsky)"/>
-  <rect x="4.3" y="4.3" width="54.4" height="79.4" rx="2.3" fill="none" stroke="${W}" stroke-width=".3" opacity=".55"/>
-  <g fill="${W}" opacity=".3">${marks.join('')}</g>
-  <circle cx="31.5" cy="44" r="17.5" fill="${W}" opacity=".16"/><circle cx="31.5" cy="44" r="14.5" fill="${W}"/>
-  <g transform="translate(31.5 43.5)">
-    <g stroke="${Y2}" stroke-width="1.1" stroke-linecap="round"><path d="M0-9.800v2.600M-7.6-6.600l1.7 1.700M7.6-6.600l-1.7 1.7"/></g>
-    <path d="M-8.3 3.400a8.3 8.3 0 0 1 16.6 0z" fill="url(#backsun)"/><rect x="-10.3" y="3.4" width="20.6" height="1.7" rx=".85" fill="#3f7bff"/><rect x="-5.8" y="6.6" width="11.6" height="1.4" rx=".7" fill="#ff5fa8" opacity=".75"/>
-  </g>
-  <text x="31.5" y="19" font-size="5.2" font-weight="700" text-anchor="middle" fill="${W}">40 Days of Fajr</text>
-  <text class="fit" data-max="48" x="31.5" y="24.3" font-size="2.5" font-weight="600" letter-spacing=".22" text-anchor="middle" fill="${W}" opacity=".95">${esc(mosque.toUpperCase())}</text>
-  <text x="31.5" y="70.4" font-size="3.5" font-weight="700" text-anchor="middle" fill="${W}">Collect all 40!</text>
-  <text x="31.5" y="76.2" font-size="1.85" font-weight="600" letter-spacing=".26" text-anchor="middle" fill="${W}" opacity=".9">RIJAL AL-FAJR  ·  RIJALALFAJR.APP</text>
-</svg>`;
+  if (c.fact) body += paras(c.fact);
+  if (c.ask) body += `<div class="bubble"><span class="lab">Ask a friend</span><p>${rich(c.ask)}</p></div>`;
+  if (c.mission) body += `<div class="mission"><span class="lab">Your mission</span><p>${rich(c.mission)}</p></div>`;
+
+  const vars = `--a:${k.a};--b:${k.b};--c:${k.c};--ink:${k.ink};--pop:${k.dot};--tint:${k.tint};--soft:${k.soft}`;
+  const days = fin ? 'THE LAST DAY' : `LESSON ${li + 1} OF ${LESSONS.length}`;
+  const dots = fin ? `<svg viewBox="0 0 10 10" width="2.6mm" height="2.6mm"><path d="${starPath(5, 5.2, 5, 2.2)}" fill="${Y2}"/></svg>`
+    : `<i>${[0, 1, 2].map((i) => `<u${i <= part ? ' class="on"' : ''}></u>`).join('')}</i>`;
+  return `<div class="back" data-n="${n}" style="${vars}"><div class="in">
+    <div class="head">
+      <svg class="deco" viewBox="0 0 58 19.6" preserveAspectRatio="none"><g fill="${W}"><circle cx="52" cy="2" r="9" opacity=".08"/><circle cx="6" cy="20" r="8" opacity=".07"/>${twinkles}</g></svg>
+      <div class="meta"><span>${days}</span><span class="day">DAY ${n}</span></div>
+      <div class="ttl"><svg class="ico" viewBox="-7 -7 114 114" font-family="Fredoka">${draw(ART[lesson.art]({ ink: k.ink, pop: k.pop, n }))}</svg><h2${size.ts ? ` style="font-size:${size.ts}mm"` : ''}>${esc(lesson.title)}</h2></div>
+    </div>
+    <div class="chip">${esc(k.label)}${dots}</div>
+    <div class="body"${size.fs ? ` style="font-size:${size.fs}mm"` : ''}><div class="fill">${body}</div></div>
+    <div class="foot">
+      <div class="src">${BOOK}<span>${esc(c.src || lesson.src)}</span></div>
+      <div class="care">Keep this card somewhere clean and safe.</div>
+      <div class="brand"${size.bs ? ` style="font-size:${size.bs}mm"` : ''}>${esc(mosque.toUpperCase())}  ·  RIJAL AL-FAJR</div>
+    </div>
+  </div></div>`;
+}
+
+/** Every lesson and where it is from, on plain pages, for the imam and whoever teaches the children. */
+function guide() {
+  const box = (kind, day, inner) => `<div class="g-box" style="--ink:${KINDS[kind].ink};--tint:${KINDS[kind].tint};--soft:${KINDS[kind].soft}"><span class="g-lab">Day ${day} · ${esc(KINDS[kind].label)}</span>${inner}</div>`;
+  const inner = (c, lesson) => `${c.text ? paras(c.text) : ''}${c.chips ? `<p>${c.chips.join(' · ')}</p>` : ''}${c.ar ? `${c.when ? `<p><em>${esc(c.when)}:</em></p>` : ''}<p class="g-ar" dir="rtl" lang="ar">${esc(c.ar)}</p><p><b>${rich(c.tr.replace(/\n/g, ' '))}</b></p><p>${rich(c.mean.replace(/\n/g, ' '))}</p>${c.note ? `<p>${rich(c.note)}</p>` : ''}` : ''}${c.fact ? paras(c.fact) : ''}${c.ask ? `<p><em>Ask a friend:</em> ${rich(c.ask)}</p>` : ''}${c.mission ? `<p><em>Your mission:</em> ${rich(c.mission)}</p>` : ''}<p class="g-src">${esc(c.src || lesson.src)}</p>`;
+  const rows = LESSONS.map((lesson, li) => {
+    const d = li * 3 + 1;
+    return `<section class="g-row"><div class="g-head"><b>${li + 1}</b><h3>${esc(lesson.title)}</h3><span>Days ${d} to ${d + 2}</span></div>
+      <div class="g-cards">${lesson.cards.map((c, i) => box(lessonOf(d + i).kind, d + i, inner(c, lesson))).join('')}</div></section>`;
+  }).join('');
+  return `<div class="guide">
+    <h1>40 Days of Fajr: what the cards teach</h1>
+    <p class="g-sub">${esc(mosque)} · Rijal al-Fajr · for the imam, teachers and parents</p>
+    <div class="g-how">
+      <p>The back of every card carries a small lesson. There are <b>thirteen lessons of three days each</b>, and a last word on day 40. Staying on one idea for three mornings gives it time to settle: the child hears it, then learns it, then talks about it.</p>
+      <ol>
+        <li><b>Day one, the blue card: Did you know?</b> Read it aloud together after Fajr.</li>
+        <li><b>Day two, the pink card: Learn it or say it.</b> Say it together a few times. Who can say it by heart?</li>
+        <li><b>Day three, the purple card: Talk about it.</b> The children ask each other the question in pairs, one or two tell the group, and everyone takes the mission home.</li>
+      </ol>
+      <p>Everything is taken from the Quran, Sahih al-Bukhari and Sahih Muslim, and each card prints its source (hadith numbers follow sunnah.com). The wording has been made simple for young children, so <b>please read it through before printing</b> and change anything you would say differently.</p>
+    </div>
+    ${rows}
+    <section class="g-row"><div class="g-head"><b>★</b><h3>${esc(FINALE.title)}</h3><span>Day 40</span></div>
+      <div class="g-cards one">${box('finale', DAYS, inner(FINALE, FINALE))}</div></section>
+  </div>`;
 }
 
 /** An A4 chart with a circle for each day, for a child to colour in. */
@@ -464,6 +658,70 @@ svg { display: block; }
 .sheet .grid { position: absolute; left: 10.500mm; top: 16.500mm; display: grid; grid-template-columns: repeat(3, 63mm); grid-auto-rows: 88mm; }
 .sheet .marks { position: absolute; inset: 0; width: 210mm; height: 297mm; }
 .sheet .tip { position: absolute; top: 6mm; left: 0; right: 0; text-align: center; font-size: 7.500pt; font-weight: 500; color: #5d6692; }
+.sheet .grid > .gap { width: 63mm; height: 88mm; }
+@font-face { font-family: Naskh; src: url(data:font/woff2;base64,${naskh}) format('woff2'); font-weight: 400 700; }
+.back { position: relative; width: 63mm; height: 88mm; background: #fff; overflow: hidden; color: #1d2760; text-align: center; }
+.back .in { position: absolute; left: 2.5mm; top: 2.5mm; width: 58mm; height: 83mm; border-radius: 3.4mm; overflow: hidden; background: var(--tint); display: flex; flex-direction: column; }
+.back .head { position: relative; flex: none; height: 19.6mm; padding: 2.6mm 3.2mm 0; color: #fff; text-align: left; background: linear-gradient(112deg, var(--a), var(--b) 58%, var(--c)); }
+.back .deco { position: absolute; left: 0; top: 0; width: 58mm; height: 19.6mm; }
+.back .meta { position: relative; display: flex; justify-content: space-between; align-items: center; height: 4.3mm; font-size: 1.95mm; font-weight: 600; letter-spacing: .24mm; }
+.back .day { height: 4.3mm; line-height: 4.3mm; padding: 0 2.1mm; border-radius: 2.15mm; background: #fff; color: var(--ink); font-size: 2.3mm; font-weight: 700; letter-spacing: .14mm; }
+.back .ttl { position: relative; display: flex; align-items: center; gap: 1.5mm; height: 9.4mm; margin-top: .5mm; }
+.back .ico { flex: none; width: 9.4mm; height: 9.4mm; }
+.back h2 { flex: 1; min-width: 0; white-space: nowrap; font-size: 4.9mm; font-weight: 700; line-height: 1.1; }
+.back .chip { position: relative; flex: none; align-self: center; display: flex; align-items: center; gap: 1.5mm; height: 5.6mm; margin-top: -2.8mm; padding: 0 2.8mm; border-radius: 2.8mm; background: #fff; border: .3mm solid var(--soft); color: var(--ink); font-size: 2.4mm; font-weight: 700; letter-spacing: .2mm; text-transform: uppercase; }
+.back .chip i { display: flex; gap: .7mm; }
+.back .chip u { width: 1.35mm; height: 1.35mm; border-radius: 50%; background: var(--soft); }
+.back .chip u.on { background: var(--pop); }
+.back .body { flex: 1; min-height: 0; margin: 1.7mm 3.3mm 1.3mm; display: flex; align-items: center; overflow: hidden; font-size: 4.3mm; }
+.back .fill { width: 100%; }
+.back .fill > * + * { margin-top: .5em; }
+.back p { line-height: 1.23; font-weight: 500; text-wrap: balance; }
+.back b { font-weight: 700; color: var(--ink); }
+.back .saw { font-family: Naskh; font-weight: 500; font-size: 1.1em; line-height: 0; }
+.back .lab { display: block; font-size: .62em; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--pop); }
+.back .ar { margin-top: .22em; padding: .12em .45em .3em; border-radius: 2.4mm; background: #fff; border: .3mm solid var(--soft); color: var(--ink); font-family: Naskh; font-size: 1.75em; font-weight: 600; line-height: 1.7; }
+.back .ar.long { font-size: 1.36em; }
+.back .ar.big { font-size: 2.9em; line-height: 1.45; }
+.back .tr { font-weight: 700; color: var(--ink); }
+.back .mean { margin-top: .32em; }
+.back .note { font-size: .84em; font-weight: 600; color: var(--pop); }
+.back .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .32em; }
+.back .chips span { display: flex; align-items: center; gap: .28em; padding: .2em .55em .2em .22em; border-radius: 1em; background: #fff; border: .3mm solid var(--soft); font-size: .86em; font-weight: 600; color: var(--ink); }
+.back .chips i { width: 1.35em; height: 1.35em; line-height: 1.35em; border-radius: 50%; background: var(--pop); color: #fff; font-style: normal; font-size: .82em; font-weight: 700; }
+.back .bubble, .back .mission { position: relative; padding: .42em .6em .52em; border-radius: 2.6mm; text-align: left; }
+.back .bubble { background: #fff; border: .35mm solid var(--soft); }
+.back .bubble::after { content: ''; position: absolute; left: 5.2mm; bottom: -1.28mm; width: 2.1mm; height: 2.1mm; background: #fff; border-right: .35mm solid var(--soft); border-bottom: .35mm solid var(--soft); transform: rotate(45deg); }
+.back .bubble p { margin-top: .2em; font-weight: 600; text-wrap: pretty; }
+.back .bubble:last-child { margin-bottom: 1.5mm; }
+.back .mission { margin-top: .8em; background: #fff1b8; }
+.back .mission .lab { color: #a86100; }
+.back .mission p { margin-top: .2em; text-wrap: pretty; }
+.back .foot { flex: none; padding: 0 2.6mm 2.3mm; }
+.back .src { display: inline-flex; align-items: center; gap: 1.1mm; height: 4.2mm; padding: 0 2.1mm; border-radius: 2.1mm; background: #fff; border: .25mm solid var(--soft); color: var(--ink); font-size: 1.95mm; font-weight: 600; white-space: nowrap; }
+.back .care { margin-top: .9mm; font-size: 1.55mm; font-weight: 500; color: #5d6692; }
+.back .brand { margin-top: .45mm; font-size: 1.55mm; font-weight: 600; letter-spacing: .24mm; color: var(--ink); opacity: .85; white-space: pre; }
+.guide { color: #1d2760; font-size: 8.1pt; line-height: 1.32; }
+.guide h1 { font-size: 19pt; font-weight: 700; color: #1a2f9c; }
+.guide .g-sub { margin-top: 1mm; font-size: 9pt; font-weight: 600; color: #a80f57; }
+.guide .g-how { margin: 4mm 0 5mm; padding: 3.5mm 4.5mm; border-radius: 3mm; background: #f3f6ff; font-size: 8.6pt; }
+.guide .g-how ol { margin: 1.6mm 0 1.6mm 5mm; }
+.guide .g-how li { margin-top: .6mm; }
+.guide .g-row { break-inside: avoid; margin-top: 3.4mm; }
+.guide .g-head { display: flex; align-items: center; gap: 2mm; }
+.guide .g-head b { width: 6mm; height: 6mm; line-height: 6mm; border-radius: 50%; background: #1a2f9c; color: #fff; text-align: center; font-size: 9pt; }
+.guide .g-head h3 { font-size: 11.5pt; font-weight: 700; color: #1a2f9c; }
+.guide .g-head span { font-size: 8pt; font-weight: 600; color: #5d6692; }
+.guide .g-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; margin-top: 1.4mm; }
+.guide .g-cards.one { grid-template-columns: 1fr; }
+.guide .g-box { padding: 2mm 2.6mm 2.2mm; border-radius: 2.4mm; background: var(--tint); border: .25mm solid var(--soft); }
+.guide .g-box p + p { margin-top: .8mm; }
+.guide .g-box b { color: var(--ink); }
+.guide .g-lab { display: block; margin-bottom: .9mm; font-size: 6.6pt; font-weight: 700; letter-spacing: .25mm; text-transform: uppercase; color: var(--ink); }
+.guide .g-ar { font-family: Naskh; font-size: 13pt; font-weight: 600; line-height: 1.6; color: var(--ink); }
+.guide .g-src { font-size: 7pt; font-weight: 600; color: #5d6692; }
+.guide .saw { font-family: Naskh; font-size: 1.1em; line-height: 0; }
+.guide em { font-style: normal; font-weight: 600; color: var(--ink); }
 `;
 /** Short lines in the margin to cut by, and a faint line between the cards. */
 function marks() {
@@ -478,6 +736,17 @@ function marks() {
 const sheet = (cards, tip) => `<div class="sheet"><div class="tip">${esc(tip)}</div><div class="grid">${cards.join('')}</div>${marks()}</div>`;
 const doc = (body) => `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
 const HOW = 'print at 100% (no “fit to page”) on thick white card, then cut along the marks';
+const FLIP = 'print on the other side of that sheet, turning the paper over on its long edge';
+/** A page of backs for a page of fronts. The rows are turned around, so each back lands behind its own front. */
+const backSheet = (days, sizes, tip) => {
+  const cells = [];
+  for (let i = 0; i < days.length; i += 3) {
+    const row = days.slice(i, i + 3).map((n) => back(n, sizes[n]));
+    while (row.length < 3) row.push('<div class="gap"></div>');
+    cells.push(...row.reverse());
+  }
+  return sheet(cells, tip);
+};
 
 /** Shrinks any line that is too long for its space, and sizes the white pill and gold tag to their words. */
 async function fit(page) {
@@ -496,6 +765,36 @@ async function fit(page) {
   });
 }
 
+/**
+ * Finds, for the back of each day, the largest type that fits: the lesson's name on one line,
+ * the lesson itself in the space between the top band and the source, and the mosque's name at the foot.
+ */
+async function measure(browser) {
+  const page = await browser.newPage();
+  await page.setContent(doc(`<div style="display:flex;flex-wrap:wrap">${CARDS.map((c) => back(c.n)).join('')}</div>`), { waitUntil: 'load' });
+  const sizes = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const found = {};
+    for (const b of document.querySelectorAll('.back')) {
+      const shrink = (el, from, least, tooBig) => {
+        let size = from;
+        el.style.fontSize = `${size}mm`;
+        while (tooBig() && size > least) el.style.fontSize = `${(size -= 0.04).toFixed(2)}mm`;
+        return +size.toFixed(2);
+      };
+      const h = b.querySelector('h2'), body = b.querySelector('.body'), fill = b.querySelector('.fill'), brand = b.querySelector('.brand');
+      found[b.dataset.n] = {
+        ts: shrink(h, 4.9, 3, () => h.scrollWidth > h.clientWidth),
+        fs: shrink(body, 4.3, 2.2, () => fill.offsetHeight > body.clientHeight),
+        bs: shrink(brand, 1.55, 1, () => brand.scrollWidth > brand.clientWidth),
+      };
+    }
+    return found;
+  });
+  await page.close();
+  return sizes;
+}
+
 (async () => {
   const browser = await chromium.launch();
   const out = (name) => path.join(__dirname, name);
@@ -506,31 +805,49 @@ async function fit(page) {
     await page.pdf({ path: out(name), width: '210mm', height: '297mm', printBackground: true, preferCSSPageSize: true });
     await page.close();
   };
-  const backs = sheet(Array.from({ length: 9 }, back), `${mosque} · 40 Days of Fajr · the back of the cards (optional): print on the other side of each sheet`);
+  const sizes = await measure(browser);
+  const days = CARDS.map((c) => c.n);
 
-  // One of each card.
+  // One of each card: a page of fronts, then the page of their backs.
   const all = CARDS.map(card);
   const setPages = [];
-  for (let i = 0; i < all.length; i += 9) setPages.push(sheet(all.slice(i, i + 9), `${mosque} · 40 Days of Fajr · cards ${i + 1} to ${Math.min(i + 9, DAYS)} · ${HOW}`));
-  await pdf(setPages.join('') + backs, `${slug}-40-days-full-set.pdf`);
+  for (let i = 0; i < all.length; i += 9) {
+    const last = Math.min(i + 9, DAYS);
+    setPages.push(sheet(all.slice(i, i + 9), `${mosque} · 40 Days of Fajr · cards ${i + 1} to ${last}, front · ${HOW}`));
+    setPages.push(backSheet(days.slice(i, i + 9), sizes, `${mosque} · 40 Days of Fajr · cards ${i + 1} to ${last}, back · ${FLIP}`));
+  }
+  await pdf(setPages.join(''), `${slug}-40-days-full-set.pdf`);
 
-  // A page for each day, nine of the same card: print as many pages as there are children.
-  await pdf(CARDS.map((c) => sheet(Array.from({ length: 9 }, () => card(c)), `${mosque} · 40 Days of Fajr · Day ${c.n}: ${c.title} · ${HOW}`)).join('') + backs, `${slug}-40-days-print-by-day.pdf`);
+  // For each day, nine of the same card and then nine of its back: print as many pairs of pages as there are children.
+  await pdf(CARDS.map((c) => {
+    const { lesson } = lessonOf(c.n);
+    return sheet(Array.from({ length: 9 }, () => card(c)), `${mosque} · 40 Days of Fajr · Day ${c.n}: ${c.title}, front · ${HOW}`)
+      + backSheet(Array(9).fill(c.n), sizes, `${mosque} · 40 Days of Fajr · Day ${c.n}, back: ${lesson.title} · ${FLIP}`);
+  }).join(''), `${slug}-40-days-print-by-day.pdf`);
 
   await pdf(chart(), `${slug}-40-days-collector-chart.pdf`);
+  await pdf(`<style>@page { margin: 13mm 12mm 12mm; }</style>${guide()}`, `${slug}-40-days-lesson-guide.pdf`);
 
-  // Pictures: every card on its own, and all forty together.
+  // Pictures: every front and back on its own, and all forty together.
+  const allBacks = days.map((n) => back(n, sizes[n]));
   fs.rmSync(out('png'), { recursive: true, force: true });
   fs.mkdirSync(out('png'));
   const one = await browser.newPage({ deviceScaleFactor: 6.3 });
-  await one.setContent(doc(`<div id="row" style="display:inline-flex;gap:4mm;padding:4mm;background:#fff">${all.join('')}${back()}</div>`), { waitUntil: 'load' });
+  await one.setContent(doc(`<div id="row" style="display:inline-flex;gap:4mm;padding:4mm;background:#fff">${all.join('')}${allBacks.join('')}</div>`), { waitUntil: 'load' });
   await fit(one);
-  const cards = one.locator('svg.card');
+  const fronts = one.locator('svg.card'), behind = one.locator('.back');
   for (let i = 0; i < DAYS; i++) {
-    await cards.nth(i).screenshot({ path: out(`png/day-${String(i + 1).padStart(2, '0')}-${CARDS[i].title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`) });
+    const name = `png/day-${String(i + 1).padStart(2, '0')}-${CARDS[i].title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    await fronts.nth(i).screenshot({ path: out(`${name}.png`) });
+    await behind.nth(i).screenshot({ path: out(`${name}-back.png`) });
   }
-  await cards.nth(DAYS).screenshot({ path: out('png/card-back.png') });
   await one.close();
+
+  const lessons = await browser.newPage({ deviceScaleFactor: 2 });
+  await lessons.setContent(doc(`<div id="wall" style="display:inline-grid;grid-template-columns:repeat(6,63mm);gap:3mm;padding:5mm;background:#eef1fb">${allBacks.join('')}</div>`), { waitUntil: 'load' });
+  await lessons.evaluate(() => document.fonts.ready);
+  await lessons.locator('#wall').screenshot({ path: out(`${slug}-40-days-lessons-preview.png`) });
+  await lessons.close();
 
   const wall = await browser.newPage({ deviceScaleFactor: 2 });
   await wall.setContent(doc(`<div id="wall" style="display:inline-grid;grid-template-columns:repeat(8,63mm);gap:3mm;padding:5mm;background:#eef1fb">${all.join('')}</div>`), { waitUntil: 'load' });
