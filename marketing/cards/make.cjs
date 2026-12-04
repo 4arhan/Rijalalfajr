@@ -1,19 +1,22 @@
-// Makes the "40 Days of Fajr" collector cards for a mosque: one card for each day.
-// The front is the card to collect. The back teaches: thirteen short lessons of three days each
-// (did you know, learn it, talk about it) and a last word on day 40. See LESSONS below.
-//   node marketing/cards/make.cjs "Virgin Mary Mosque"
-// It writes, next to this file:
-//   <mosque>-40-days-full-set.pdf        one of each card, front then back, to print one set on both sides
-//   <mosque>-40-days-print-by-day.pdf    for each day, a page of nine fronts and then a page of nine backs
-//   <mosque>-40-days-lesson-guide.pdf    every lesson and its source, with notes, for the imam and teachers
-//   <mosque>-40-days-collector-chart.pdf a chart for a child to colour in
-//   <mosque>-40-days-certificate.pdf     a certificate for the child who collects all forty
-//   <mosque>-40-days-parent-letter.pdf   a page to send home on the first day
-//   <mosque>-40-days-poster.pdf          a poster for the noticeboard
-//   <mosque>-40-days-card-box.pdf        a box to cut out, fold and glue, to keep the forty cards in
-//   <mosque>-40-days-preview.png         all forty fronts at a glance
-//   <mosque>-40-days-lessons-preview.png all forty backs at a glance
-//   png/                                 each front and back as a picture, about 600 dots per inch
+// Makes the "Heroes of Fajr" collector cards for a mosque: fifty days of Fajr, and one card for each day.
+// There are two editions, Men and Women. The design, the pictures and the lessons are the same in both:
+// what differs is the name printed on the cards and the sheets, and the words on one front (see WORDS below).
+// The front is the card to collect. The back teaches: sixteen short lessons of three days each
+// (did you know, learn it, talk about it), then a day to look back and a last word on day 50. See LESSONS below.
+//   node marketing/cards/make.cjs "Virgin Mary Mosque"          both editions
+//   node marketing/cards/make.cjs "Virgin Mary Mosque" women    only one
+// It writes, into a folder for each edition (men/ and women/) next to this file:
+//   <mosque>-50-days-<edition>-full-set.pdf        one of each card, front then back, to print one set on both sides
+//   <mosque>-50-days-<edition>-print-by-day.pdf    for each day, a page of nine fronts and then a page of nine backs
+//   <mosque>-50-days-<edition>-lesson-guide.pdf    every lesson and its source, with notes, for the imam and teachers
+//   <mosque>-50-days-<edition>-collector-chart.pdf a chart for a child to colour in, a row for each week
+//   <mosque>-50-days-<edition>-certificate.pdf     a certificate for the child who collects all fifty
+//   <mosque>-50-days-<edition>-parent-letter.pdf   a page to send home on the first day
+//   <mosque>-50-days-<edition>-poster.pdf          a poster for the noticeboard
+//   <mosque>-50-days-<edition>-card-box.pdf        a box to cut out, fold and glue, to keep the fifty cards in
+//   <mosque>-50-days-<edition>-preview.png         all fifty fronts at a glance
+//   <mosque>-50-days-<edition>-lessons-preview.png all fifty backs at a glance
+//   png/                                           each front and back as a picture, about 600 dots per inch
 // Everything in the PDFs is drawn as shapes and type, not pictures, so it prints sharp at any size.
 const { chromium } = require('playwright');
 const fs = require('node:fs');
@@ -23,7 +26,13 @@ const mosque = (require.main === module && process.argv[2]) || process.env.MOSQU
 const slug = mosque.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const font = fs.readFileSync(path.join(__dirname, 'fonts/fredoka-latin-wght-normal.woff2')).toString('base64');
 const naskh = fs.readFileSync(path.join(__dirname, 'fonts/noto-naskh-arabic-arabic-wght-normal.woff2')).toString('base64');
-const DAYS = 40;
+const DAYS = 50;
+// The programme and its editions. To add or rename an edition, change it here: nothing else needs to know.
+const PROGRAMME = 'Heroes of Fajr';
+const EDITIONS = { men: 'Men', women: 'Women' };
+let edition = EDITIONS[process.env.EDITION] ? process.env.EDITION : 'men';
+/** The name printed on every card and sheet: the programme, and which edition this is. */
+const programme = () => `${PROGRAMME} – ${EDITIONS[edition]}`;
 
 // ---------- colours ----------
 const Y = '#ffd84a', Y2 = '#ffb21f', O = '#ff8a3d', K = '#ff5fa8', B = '#3f7bff', LB = '#a9d8ff', W = '#ffffff', CREAM = '#fff4c4';
@@ -38,9 +47,11 @@ const SKIES = [
 ];
 const GRAND = { a: '#141f78', b: '#7a3fe0', c: '#ff5fa8', ink: '#141f78', pop: K, dot: '#ffb21f' };
 
-// ---------- the forty cards ----------
+// ---------- the fifty cards ----------
+// Each is [name, line under the name, picture] and, for a gold card, the words on its tag:
+// the end of every week, every tenth day, halfway and the last day.
 const CARDS = [
-  ['First Dawn', 'My 40 days start today!', 'sunrise'],
+  ['First Dawn', 'My 50 days start today!', 'sunrise'],
   ['Early Riser', 'Up before the sun!', 'clock'],
   ['Fajr Star', 'Shining bright at Fajr!', 'star'],
   ['Dawn Hero', 'Heroes get up for Fajr!', 'shieldStar'],
@@ -59,12 +70,12 @@ const CARDS = [
   ['Brave Heart', 'Cold morning? I still came!', 'beanie'],
   ['Quran Friend', 'Dawn is a lovely time to read!', 'book'],
   ['Steady Stepper', 'Every step to the masjid counts!', 'steps'],
-  ['Halfway Hero', '20 done, 20 to go!', 'halfStar', '20 days'],
+  ['Terrific Twenty', '20 dawns, masha’Allah!', 'crest', '20 days'],
   ['Rocket Riser', 'Three weeks and flying!', 'rocket', 'Week 3 done'],
   ['Smile Bringer', 'I brought my smile to Fajr!', 'smiley'],
   ['Better Together', 'Fajr is better with friends!', 'hearts'],
   ['Sky Explorer', 'Stars above, masjid ahead!', 'planet'],
-  ['Super 25', '25 dawns, masha’Allah!', 'crest'],
+  ['Halfway Hero', '25 done, 25 to go!', 'halfStar', 'Halfway!'],
   ['Dhikr Star', 'Remembering Allah at dawn!', 'tasbih'],
   ['Breakfast Buddy', 'Fajr first, then breakfast!', 'mug'],
   ['Four Week Legend', 'Four weeks of Fajr!', 'laurel', 'Week 4 done'],
@@ -76,16 +87,36 @@ const CARDS = [
   ['Golden Riser', 'Up with the adhan!', 'crown'],
   ['High Flyer', 'Five weeks, flying high!', 'balloon', 'Week 5 done'],
   ['Heart of Gold', 'Fajr makes my heart happy!', 'heart'],
+  ['Fully Charged', 'Early to bed, full of power!', 'battery'],
+  ['Morning Bloom', 'Growing a little every dawn!', 'flower'],
+  ['Firm Anchor', 'Fajr holds my day steady!', 'anchor'],
+  ['Fantastic Forty', '40 dawns, masha’Allah!', 'kite', '40 days'],
+  ['Masjid Magnet', 'The masjid pulls me in!', 'magnet'],
+  ['Smooth Sailor', 'Six weeks, sailing on!', 'sailboat', 'Week 6 done'],
+  ['Rainbow Riser', 'Every dawn has its colours!', 'rainbow'],
+  ['Qibla Finder', 'I know which way to face!', 'compass'],
+  ['Day Opener', 'Fajr is the key to my day!', 'key'],
+  ['Sweet Start', 'A sweet start to the day!', 'honey'],
   ['Almost There', 'Only 3 more to go!', 'mountain'],
   ['Salah Superstar', 'Strong in salah!', 'comet'],
-  ['One More Dawn', 'Tomorrow is the big day!', 'calendar'],
-  ['Champion of Fajr', '40 days of Fajr. Masha’Allah!', 'grand', 'All 40 days'],
+  ['One More Dawn', 'Tomorrow is the big day!', 'calendar', 'Week 7 done'],
+  ['Champion of Fajr', '50 days of Fajr. Masha’Allah!', 'grand', 'All 50 days'],
 ].map(([title, line, art, tag], i) => ({ n: i + 1, title, line, art, tag }));
+if (CARDS.length !== DAYS) throw new Error(`There are ${CARDS.length} cards for ${DAYS} days.`);
+// Where the words on a front differ between the editions: the day, then its name and line. The pictures never differ.
+// Day 11: the first row is the best row for men, so the women's card praises coming early instead (see Sahih Muslim 440).
+const WORDS = {
+  women: { 11: ['Early for Salah', 'On my mat before the prayer starts!'] },
+};
+/** A card with the words of the edition being made. */
+const worded = (c) => { const w = (WORDS[edition] || {})[c.n]; return w ? { ...c, title: w[0], line: w[1] } : c; };
 
 // ---------- the lessons on the backs ----------
-// Thirteen lessons, three days each: day one tells it, day two is to learn or say, day three is to talk about.
+// Sixteen lessons, three days each: day one tells it, day two is to learn or say, day three is to talk about.
 // Everything is from the Quran, Sahih al-Bukhari or Sahih Muslim, and each card prints where it is from.
 // The words are made simple for small children: have someone of knowledge read them before you print.
+// Both editions carry the same words. Inside quotation marks, "he" and "him" stay as the hadith has them;
+// everywhere else the words are written so that they fit boys and girls alike.
 // In the text, *stars* make words bold and a new line starts a new paragraph.
 const LESSONS = [
   {
@@ -147,7 +178,7 @@ const LESSONS = [
   {
     title: 'Isha and Fajr', art: 'moon', src: 'Sahih Muslim 656 · Sahih al-Bukhari 615',
     cards: [
-      { src: 'Sahih Muslim 656', text: 'The Prophet ﷺ said: whoever prays *Isha in congregation*, it is as if he prayed *half the night*. And whoever prays *Fajr in congregation*, it is as if he prayed *the whole night!*' },
+      { src: 'Sahih Muslim 656', text: 'The Prophet ﷺ said: whoever prays *Isha in congregation*, it is like praying *half the night*. And whoever prays *Fajr in congregation*, it is like praying *the whole night!*' },
       { src: 'Sahih al-Bukhari 615', text: 'The Prophet ﷺ said: if people knew the reward of praying Isha and Fajr in congregation, *they would come to them even if they had to crawl!*' },
       { ask: 'Why can Isha and Fajr feel hard to come to? What makes them so special?', mission: 'Pray Isha tonight, then go to bed early, ready for Fajr.' },
     ],
@@ -169,6 +200,30 @@ const LESSONS = [
     ],
   },
   {
+    title: 'What Allah loves most', art: 'clock', src: 'Sahih al-Bukhari 527 · Sahih Muslim 85',
+    cards: [
+      { text: 'A companion asked the Prophet ﷺ:\n“Which deed does Allah love most?”\nHe ﷺ said: *“Prayer at its proper time.”*\n“And then?”\n*“Being good to your parents.”*' },
+      { when: 'Learn it by heart', ar: 'الصَّلَاةُ عَلَى وَقْتِهَا', tr: 'As-salatu ‘ala waqtiha', mean: '“Prayer at its proper time.”', note: 'This is the deed that Allah loves most!' },
+      { ask: 'Which deed does Allah love most? And which comes next?', mission: 'Do something kind for your mum or dad today, before they ask!' },
+    ],
+  },
+  {
+    title: 'After every prayer', art: 'thirtyThree', src: 'Sahih al-Bukhari 843 · Sahih Muslim 595',
+    cards: [
+      { text: 'Some poor companions came to the Prophet ﷺ. They said: the rich pray and fast like us, but they also have money to give in charity!\nHe ﷺ taught them how to *catch up:* after every prayer, say *SubhanAllah*, *Alhamdulillah* and *Allahu Akbar* *thirty-three times.*' },
+      { src: 'Sahih al-Bukhari 843 · Sahih Muslim 597', when: 'Say it after every prayer', ar: 'سُبْحَانَ اللَّهِ، الْحَمْدُ لِلَّهِ،\nاللَّهُ أَكْبَرُ', tr: 'SubhanAllah, Alhamdulillah,\nAllahu Akbar', mean: '“Glory be to Allah. All praise is for Allah. Allah is the Greatest.”', note: 'Thirty-three times each!' },
+      { src: 'Sahih al-Bukhari 843 · Sahih Muslim 597', ask: 'How many is 33 and 33 and 33? What do the three phrases mean?', mission: 'After Fajr tomorrow, stay in your place and say all three. Count on your fingers!' },
+    ],
+  },
+  {
+    title: 'Before you sleep', art: 'bed', src: 'Sahih al-Bukhari 568 · Sahih Muslim 647',
+    cards: [
+      { text: 'The Prophet ﷺ *did not like sleeping before Isha*, and he *did not like talking after it.*\nSo pray Isha, then off to bed. Getting up for Fajr starts the night before!' },
+      { src: 'Sahih al-Bukhari 6314', when: 'Say it when you go to bed', ar: 'اللَّهُمَّ بِاسْمِكَ أَمُوتُ وَأَحْيَا', tr: 'Allahumma bismika\namutu wa ahya', mean: '“O Allah, in Your name I die and I live.”', note: 'The Prophet ﷺ said this when he lay down to sleep.' },
+      { src: 'Sahih al-Bukhari 568 and 6314', ask: 'What do you do before you go to sleep? What would help you get up for Fajr?', mission: 'Say the bedtime dua tonight, and the waking-up dua in the morning!' },
+    ],
+  },
+  {
     title: 'Wonders of the angels', art: 'lantern', src: 'Sahih al-Bukhari 6408 · Sahih Muslim 2689',
     cards: [
       { src: 'Sahih Muslim 2996 and 8', text: 'The Prophet ﷺ said:\n*“The angels were created from light.”*\nWe cannot see them, but they are real. Believing in the angels is part of our iman.' },
@@ -187,18 +242,25 @@ const LESSONS = [
   {
     title: 'Ameen with the angels', art: 'ameen', src: 'Sahih al-Bukhari 780 · Sahih Muslim 410',
     cards: [
-      { text: 'At the end of al-Fatihah we say “Ameen”, *and the angels say it too!*\nThe Prophet ﷺ said: whoever’s Ameen matches the Ameen of the angels, *his past sins are forgiven.*' },
+      { text: 'At the end of al-Fatihah we say “Ameen”, *and the angels say it too!*\nThe Prophet ﷺ said: whoever’s Ameen matches the Ameen of the angels, *their past sins are forgiven.*' },
       { when: 'Say it after al-Fatihah', ar: 'آمِين', tr: 'Ameen', mean: 'It means: “O Allah, please answer!”', note: 'Say it when the imam finishes al-Fatihah.' },
       { ask: 'What does “Ameen” mean? Who is saying it with us at Fajr?', mission: 'At Fajr tomorrow, listen for the end of al-Fatihah and say Ameen with everyone.' },
     ],
   },
 ];
+if (LESSONS.length * 3 + 2 !== DAYS) throw new Error(`${LESSONS.length} lessons of three days and two last days do not make ${DAYS} days.`);
+// The day before the last has no new lesson: it looks back over all of them.
+const REVIEW = {
+  title: 'Look back', art: 'cards', src: `Days 1 to ${DAYS - 2}`,
+  ask: `You have learned ${LESSONS.length} lessons! Which one do you remember best?`,
+  mission: 'Lay out all your cards at home and teach one lesson to your family.',
+};
 const FINALE = {
   title: 'Keep going!', art: 'grand', src: 'Sahih al-Bukhari 6464 · Sahih Muslim 783',
   text: 'The Prophet ﷺ said:\n*“The deeds most loved by Allah are those done regularly, even if they are small.”*',
   ask: 'What will you keep doing after today? Will I see you at Fajr tomorrow?',
 };
-// One question for each lesson, in order, and a last one for day 40. Every answer is on the cards.
+// One question for each lesson, in order, and a last one for the last day. Every answer is on the cards.
 const QUIZ = [
   ['Who is under the protection of Allah?', 'Whoever prays the morning prayer.'],
   ['The five daily prayers are like what at your door?', 'A river that you bathe in five times every day.'],
@@ -210,6 +272,9 @@ const QUIZ = [
   ['Praying Isha in congregation is like praying how much of the night? And Fajr?', 'Half the night, and the whole night.'],
   ['Which words are light on the tongue and heavy on the scale?', 'SubhanAllahi wa bihamdih, SubhanAllahil-‘Azim.'],
   ['You make dua for another Muslim who is not there. What does the angel say?', '“Ameen, and the same for you!”'],
+  ['Which deed does Allah love most? And which comes next?', 'Prayer at its proper time, then being good to your parents.'],
+  ['What do we say thirty-three times each after every prayer?', 'SubhanAllah, Alhamdulillah and Allahu Akbar.'],
+  ['What do we say when we go to bed?', 'Allahumma bismika amutu wa ahya.'],
   ['What were the angels created from?', 'Light.'],
   ['At which two prayers do the angels of the night and of the day meet?', 'Fajr and Asr.'],
   ['What do we say at the end of al-Fatihah? Who says it too?', 'Ameen. The angels say it too.'],
@@ -223,14 +288,22 @@ const KINDS = {
   talk: { label: 'Talk about it', a: '#b5187c', b: '#7c44e0', c: '#3f78f5', ink: '#5a1f9a', pop: B, tint: '#f5f0ff', soft: '#e0d4ff' },
   finale: { label: 'You did it!', a: '#141f78', b: '#6b34d0', c: '#f0408f', ink: '#141f78', pop: K, tint: '#fff9e3', soft: '#ffe69a' },
 };
+// The day to look back is one big "talk about it".
+KINDS.review = { ...KINDS.talk, label: 'Look back' };
 /** The words on the white chip of a back: what kind of card it is, or for words to say, when to say them. */
 const labelOf = (c, kind) => c.when || KINDS[kind].label;
-/** Which lesson a day belongs to, which of its three cards it is, and what kind of back that makes. */
+/**
+ * Which lesson a day belongs to, which of its three cards it is, and what kind of back that makes.
+ * The last two days stand alone: the day to look back, and the last word.
+ */
 function lessonOf(n) {
-  if (n === DAYS) return { lesson: FINALE, c: FINALE, kind: 'finale', li: LESSONS.length, part: 0 };
+  if (n === DAYS) return { lesson: FINALE, c: FINALE, kind: 'finale', li: LESSONS.length, part: 2, alone: true };
+  if (n === DAYS - 1) return { lesson: REVIEW, c: REVIEW, kind: 'review', li: LESSONS.length, part: 2, alone: true };
   const li = Math.floor((n - 1) / 3), part = (n - 1) % 3, lesson = LESSONS[li], c = lesson.cards[part];
   return { lesson, c, li, part, kind: part === 2 ? 'talk' : c.kind || (c.ar ? 'say' : part === 0 ? 'know' : 'learn') };
 }
+/** The day a card of a lesson falls on: the lesson by its name, and which of its three cards. */
+const dayOf = (title, part = 1) => LESSONS.findIndex((l) => l.title === title) * 3 + part;
 
 // ---------- drawing helpers ----------
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -499,10 +572,96 @@ const ART = {
     R(24, 45, 52, 10, 3, LB), R(8, 30, 9, 40, 4.500, p.pop), R(17, 22, 12, 56, 5, Y), R(71, 22, 12, 56, 5, Y), R(83, 30, 9, 40, 4.500, p.pop),
     L('M21 30v40M75 30v40', W, 2.4, { o: false, op: 0.55 }), C(50, 50, 17, W), T(p.n, 50, 58, 22 * (p.n > 9 ? 0.92 : 1), p.ink),
   ],
+  // Fully Charged: a battery, full to the top.
+  battery: (p) => [
+    R(37, 5, 26, 15, 5, p.pop), R(20, 15, 60, 80, 13, W),
+    R(28, 23, 44, 64, 7, Y, { o: false }), ...face(50, 45, 0.85, p.ink),
+    P('M54 62L43 75h7l-3 9 11-13h-7z', p.pop, { o: false }),
+    P(sparklePath(91, 26, 7.5), Y, { o: false }), P(sparklePath(9, 70, 6), Y, { o: false }),
+  ],
+  // Morning Bloom: a flower, open to the dawn.
+  flower: (p) => [
+    L('M50 60q-4 17 0 36', W, 6), P('M49 86c-11-13-22-12-29-6 9 10 19 12 29 6z', LB), P('M51 80c9-11 19-11 26-6-8 9-17 11-26 6z', LB),
+    ...Array.from({ length: 6 }, (_, i) => { const a = ((i * 60 - 90) * Math.PI) / 180; return C(f(50 + 21.5 * Math.cos(a)), f(38 + 21.5 * Math.sin(a)), 14, i % 2 ? W : p.pop); }),
+    C(50, 38, 15.5, Y), ...face(50, 36.5, 0.6, p.ink),
+  ],
+  // Firm Anchor.
+  anchor: (p) => [
+    C(50, 14, 8, 'none', { s: Y2, sw: 6 }), L('M50 23V86M33 39H67', Y, 8.5), L('M17 60q3 24 33 26q30-2 33-26', Y, 8.5),
+    P('M17 43L5 64l22-3z', p.pop), P('M83 43l12 21-22-3z', p.pop),
+    P(sparklePath(84, 17, 7), W, { o: false }), P(sparklePath(15, 24, 5), W, { o: false }),
+  ],
+  // Fantastic Forty: a kite, leaning into the wind, with a bow on its tail.
+  kite: (p) => {
+    const t = 'rotate(18 50 37)';
+    return [
+      L('M50 74c-7 4-8 9-4 14', W, 3, { t }), P('M46 88l-9-4.500v10zM46 88l9-4.500v10z', Y, { t }),
+      P('M50 1L87 37 50 74 13 37z', p.pop, { t }), P('M50 1L87 37H50z', W, { t, o: false, op: 0.22 }), P('M50 37H13l37 37z', W, { t, o: false, op: 0.1 }),
+      L('M50 1V74M13 37H87', W, 2, { t, o: false, op: 0.55 }), C(50, 37, 17, W, { o: false }), T(p.n, 50, 45.3, 22, p.ink),
+    ];
+  },
+  // Masjid Magnet.
+  magnet: (p) => [
+    L('M29 16V6M19 18l-6-8M39 18l6-8M71 16V6M61 18l-6-8M81 18l6-8', Y, 4.5),
+    P('M18 26h22v30a10 10 0 0 0 20 0V26h22v30a32 32 0 0 1-64 0z', p.pop),
+    R(18, 26, 22, 13, 0, W, { o: false }), R(60, 26, 22, 13, 0, W, { o: false }), L('M27 62a23 23 0 0 0 9 17', W, 4.5, { o: false, op: 0.45 }),
+  ],
+  // Smooth Sailor: a little boat on the waves.
+  sailboat: (p) => [
+    L('M48 9V70', W, 4), P('M48 9l15 5-15 5z', K), P('M53 16L87 64H53z', W), P('M43 26L17 64h26z', Y),
+    P('M9 70h82L78 88H24z', p.pop), L('M19 77h62', W, 2.6, { o: false, op: 0.6 }),
+    L('M3 96q8-7 16 0t16 0 16 0 16 0 16 0 14 0', '#6cc6ff', 5),
+  ],
+  // Rainbow Riser: a rainbow in blue, yellow and pink, with a cloud at each foot.
+  rainbow: () => [
+    L('M14 68a36 36 0 0 1 72 0', K, 9.5), L('M23.500 68a26.500 26.500 0 0 1 53 0', Y, 9.5), L('M33 68a17 17 0 0 1 34 0', '#6cc6ff', 9.5),
+    P('M9 88a8.500 8.500 0 0 1 1-17 11 11 0 0 1 21-1 8 8 0 0 1 4 18z', W), P('M91 88a8.500 8.500 0 0 0-1-17 11 11 0 0 0-21-1 8 8 0 0 0-4 18z', W),
+    P(sparklePath(50, 12, 7), Y, { o: false }),
+  ],
+  // Qibla Finder: a compass.
+  compass: (p) => [
+    C(50, 9, 6, 'none', { s: Y2, sw: 4.5 }), C(50, 55, 39, p.pop), C(50, 55, 30, W, { o: false }),
+    L('M50 29v4.500M50 76.500v4.500M24 55h4.500M71.500 55h4.500', p.ink, 2.6, { o: false, op: 0.4 }),
+    P('M50 33l8 22H42z', K, { o: false, t: 'rotate(38 50 55)' }), P('M50 77l8-22H42z', B, { o: false, t: 'rotate(38 50 55)' }), C(50, 55, 3.6, Y2, { o: false }),
+    P(starPath(71.3, 27.7, 6.5, 2.9), Y, { o: false }),
+  ],
+  // Day Opener: a golden key.
+  key: () => {
+    const t = 'rotate(-38 50 50)';
+    return [
+      R(38, 44, 54, 12, 5, Y, { t }), R(67, 54, 9, 15, 2.5, Y, { t }), R(81, 54, 9, 20, 2.5, Y, { t }),
+      C(24, 50, 20, Y2, { t }), C(24, 50, 13.5, Y, { t, o: false }), P(starPath(24, 50, 8.5, 3.8), W, { t, o: false }),
+      P(sparklePath(22, 20, 7.5), W, { o: false }), P(sparklePath(90, 76, 6), W, { o: false }),
+    ];
+  },
+  // Sweet Start: a jar of honey.
+  honey: (p) => [
+    R(27, 7, 46, 14, 6, p.pop), R(33, 18, 34, 11, 0, W),
+    P('M22 38q0-10 10-10h36q10 0 10 10v36q0 16-16 16H38q-16 0-16-16z', Y2),
+    P('M57 28h13v9a6.500 6.500 0 0 1-13 0z', Y, { o: false }), L('M31 43v25', W, 4.5, { o: false, op: 0.55 }),
+    R(36, 47, 30, 26, 7, W, { o: false }), P(heartPath(51, 60.5, 8), K, { o: false }),
+    P(sparklePath(89, 22, 8), Y, { o: false }), P(sparklePath(10, 70, 6), Y, { o: false }),
+  ],
+  // After every prayer: thirty-three, and a bead for each of the three phrases.
+  thirtyThree: (p) => [
+    C(50, 47, 40, p.pop), C(50, 47, 31, W, { o: false }), T('33', 50, 59.5, 35, p.ink),
+    C(29, 85, 7, Y), C(50, 91, 7, Y), C(71, 85, 7, Y),
+  ],
+  // Before you sleep: a bed, made and ready.
+  bed: (p) => [
+    R(8, 30, 13, 60, 5, p.pop), R(80, 50, 12, 40, 5, p.pop), R(16, 60, 70, 18, 4, W),
+    R(24, 47, 25, 16, 8, LB), R(47, 51, 39, 27, 8, Y), R(47, 51, 9, 27, 4, W, { o: false, op: 0.6 }),
+    T('z', 60, 37, 21, Y), T('z', 76, 23, 15, Y), P(sparklePath(90, 12, 6), W, { o: false }),
+  ],
+  // Look back: the cards you have collected, held like a hand of cards.
+  cards: (p) => [
+    R(31, 22, 38, 54, 6, p.pop, { t: 'rotate(-24 50 94)' }), R(31, 22, 38, 54, 6, p.pop === K ? B : K, { t: 'rotate(24 50 94)' }),
+    R(31, 17, 38, 54, 6, W), R(35.5, 21.5, 29, 45, 3.5, 'none', { s: LB, sw: 1.8, o: false }), P(starPath(50, 43, 11.5, 5.2), Y, { o: false }),
+  ],
   grand: (p) => [
     L('M24 30H9v6a17 17 0 0 0 17 17M76 30h15v6a17 17 0 0 1-17 17', Y2, 7.5),
     R(44, 66, 12, 12, 0, Y2), R(24, 78, 52, 16, 7, Y2), P('M22 18h56v30a28 28 0 0 1-56 0z', Y),
-    T('40', 50, 54, 28, p.ink), P(starPath(50, 9, 11, 5), W, { s: Y2, sw: 2 }), R(33, 82.5, 34, 7, 3.5, W, { o: false, op: 0.6 }),
+    T(DAYS, 50, 54, 28, p.ink), P(starPath(50, 9, 11, 5), W, { s: Y2, sw: 2 }), R(33, 82.5, 34, 7, 3.5, W, { o: false, op: 0.6 }),
     P(sparklePath(10, 12, 8), Y, { o: false }), P(sparklePath(90, 12, 8), Y, { o: false }), P(sparklePath(6, 72, 5), W, { o: false }), P(sparklePath(94, 72, 5), W, { o: false }),
   ],
 };
@@ -537,23 +696,23 @@ function skyline(sky, part, base) {
 
 // What is behind each picture: a night sky, the glow of dawn or clouds. Any other picture gets a burst of rays.
 const SCENES = {
-  night: ['moon', 'planet', 'comet', 'lantern', 'steps', 'star', 'clock', 'pillow'],
-  dawn: ['sunrise', 'sun', 'mosque', 'minaret', 'mat', 'book', 'tasbih', 'bubble', 'mug', 'calendar', 'smiley', 'hearts', 'heart', 'gift'],
-  cloud: ['weather', 'balloon', 'rocket', 'mountain', 'beanie', 'drop'],
+  night: ['moon', 'planet', 'comet', 'lantern', 'steps', 'star', 'clock', 'pillow', 'compass'],
+  dawn: ['sunrise', 'sun', 'mosque', 'minaret', 'mat', 'book', 'tasbih', 'bubble', 'mug', 'calendar', 'smiley', 'hearts', 'heart', 'gift', 'flower', 'honey'],
+  cloud: ['weather', 'balloon', 'rocket', 'mountain', 'beanie', 'drop', 'rainbow', 'kite', 'sailboat'],
 };
 const cloud = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d="M-9 3a4 4 0 0 1 .6-7.9 5.6 5.6 0 0 1 10.6-1.500A4.6 4.6 0 0 1 9 3z"/>`;
-/** How special a card is: 0 for an everyday card, 1 for the end of a week, 2 for every tenth day, 3 for day 40. */
-const tierOf = (c) => (c.n === DAYS ? 3 : !c.tag ? 0 : c.n % 10 === 0 ? 2 : 1);
+/** How special a card is: 0 for an everyday card, 1 for the end of a week, 2 for every tenth day and for halfway, 3 for the last day. */
+const tierOf = (c) => (c.n === DAYS ? 3 : !c.tag ? 0 : c.n % 10 === 0 || c.n * 2 === DAYS ? 2 : 1);
 
 /** One card, 63 by 88 millimetres, as an SVG picture. */
-function card(c) {
-  const n = c.n;
+function card(plain) {
+  const c = worded(plain), n = c.n;
   const grand = n === DAYS, tier = tierOf(c), special = tier > 0;
   const sky = grand ? GRAND : SKIES[(n - 1) % SKIES.length];
   const id = `d${n}`;
   const rnd = seeded(n);
   const cx = 31.5, cy = grand ? 30.9 : 30.2, half = grand ? 17.25 : 16;
-  const { lesson, part } = lessonOf(n);
+  const { lesson, part, alone } = lessonOf(n);
   const scene = Object.keys(SCENES).find((k) => SCENES[k].includes(c.art)) || 'burst';
   const footTop = 71;
   // The window the picture is fitted into, see fit(): left, top, right, bottom. Gold cards start lower, to clear their tag.
@@ -588,12 +747,14 @@ function card(c) {
     : `<g fill="${W}">${Array.from({ length: 34 }, () => `<circle cx="${f(4 + rnd() * 55)}" cy="${f(4 + rnd() * 52)}" r="${f(0.14 + rnd() * 0.2)}" opacity="${f(0.35 + rnd() * 0.5)}"/>`).join('')}</g>`;
 
   // The foot of the card. Under the name and date: the lesson's emblem and which of its three days this is,
-  // a bar that fills over the forty days with a notch for each week, the card's number, and a mark of how rare it is.
+  // a bar that fills over the fifty days with a notch for each week, the card's number, and a mark of how rare it is.
   const x0 = 19, x1 = 46.6, wide = x1 - x0, by = 79.5, done = (wide * n) / DAYS;
   const emblem = `<circle cx="9.3" cy="${by}" r="2.75" fill="${sky.b}"/><g transform="translate(7.25 ${f(by - 2.05)}) scale(.041)">${draw(ART[lesson.art]({ ...sky, n }), sky.ink, false)}</g>`;
-  const pips = lesson === FINALE ? `<path d="${starPath(15, by, 1.3, 0.58)}" fill="${Y2}"/>`
+  const pips = alone ? `<path d="${starPath(15, by, 1.3, 0.58)}" fill="${Y2}"/>`
     : [0, 1, 2].map((i) => `<circle cx="${f(13.6 + i * 1.5)}" cy="${by}" r=".5" fill="${i <= part ? sky.dot : '#cfd7f2'}"/>`).join('');
-  const notches = [7, 14, 21, 28, 35].map((d) => `<rect x="${f(x0 + (wide * d) / DAYS - 0.14)}" y="${by - 1}" width=".28" height="2" fill="${W}"/>`).join('');
+  // A notch at the end of every week, but not where it would sit in the rounded end of the bar.
+  const notches = Array.from({ length: Math.floor(DAYS / 7) }, (_, i) => (i + 1) * 7).filter((d) => d <= DAYS - 3)
+    .map((d) => `<rect x="${f(x0 + (wide * d) / DAYS - 0.14)}" y="${by - 1}" width=".28" height="2" fill="${W}"/>`).join('');
   const bar = `<rect x="${x0}" y="${by - 1}" width="${wide}" height="2" rx="1" fill="#d3daf4"/>
     <clipPath id="bar${id}"><rect x="${x0}" y="${by - 1}" width="${wide}" height="2" rx="1"/></clipPath>
     <rect x="${x0}" y="${by - 1}" width="${f(done)}" height="2" fill="${grand ? `url(#foil${id})` : sky.dot}" clip-path="url(#bar${id})"/>${notches}
@@ -634,7 +795,7 @@ function card(c) {
     ${special ? `<g fill="${W}" opacity=".13"><path d="M36 2.500h7L15 ${footTop}H8z"/><path d="M47 2.500h2.500L21.500 ${footTop}H19z"/></g>` : ''}
     <circle cx="${cx}" cy="${cy}" r="${f(half + 2.2)}" fill="${W}" opacity=".13"/><circle cx="${cx}" cy="${cy}" r="${f(half - 1.2)}" fill="${W}" opacity=".13"/>
     <g fill="${grand ? Y : W}">${stars}</g>${confetti}
-    ${skyline(sky, lesson === FINALE ? 1 : part, footTop)}
+    ${skyline(sky, alone ? 1 : part, footTop)}
     <rect x="2.5" y="${footTop}" width="58" height="${85.5 - footTop}" fill="${W}"/>
   </g>
   ${frame}
@@ -642,7 +803,7 @@ function card(c) {
   <text class="fit" data-max="36" x="6.6" y="9.9" font-size="2.65" font-weight="600" letter-spacing=".2" fill="${W}">${esc(mosque.toUpperCase())}</text>
   ${special
     ? `<g class="tag"><rect x="6.5" y="11.7" width="20" height="4" rx="2" fill="url(#gold${id})" stroke="#b47609" stroke-width=".16"/><path d="${starPath(8.9, 13.7, 1.15, 0.52)}" fill="${sky.ink}"/><text x="10.7" y="14.75" font-size="2.15" font-weight="700" letter-spacing=".14" fill="${sky.ink}">${esc(c.tag.toUpperCase())}</text></g>`
-    : `<text x="6.6" y="13.9" font-size="2.1" font-weight="600" letter-spacing=".24" fill="${W}">40 DAYS OF FAJR</text>`}
+    : `<text x="6.6" y="13.9" font-size="2.1" font-weight="600" letter-spacing=".24" fill="${W}">${DAYS} DAYS OF FAJR</text>`}
 
   ${badge}
   <text x="${bx}" y="8.3" font-size="1.9" font-weight="700" letter-spacing=".22" text-anchor="middle" fill="${sky.ink}">DAY</text>
@@ -660,7 +821,7 @@ function card(c) {
   </g>
   <g stroke="${sky.b}" stroke-width=".3" stroke-linecap="round"><path d="M13.500 75.900H37.800M45.800 75.900H56.500"/></g>
   ${emblem}${pips}${bar}${number}
-  <text x="31.5" y="83.35" font-size="1.8" font-weight="600" letter-spacing=".26" text-anchor="middle" fill="${sky.ink}">RIJAL AL-FAJR</text>${rarity}
+  <text class="fit" data-max="33" x="31.5" y="83.4" font-size="1.95" font-weight="700" letter-spacing=".24" text-anchor="middle" fill="${sky.ink}">${esc(programme().toUpperCase())}</text>${rarity}
 </svg>`;
 }
 
@@ -689,7 +850,7 @@ const starToColour = (ink) => `<svg class="star" viewBox="0 0 12 12"><circle cx=
  * `size` holds the type sizes and line spacing that were measured to fit, see measure().
  */
 function back(n, size = {}) {
-  const { lesson, c, kind, li, part } = lessonOf(n);
+  const { lesson, c, kind, li, part, alone } = lessonOf(n);
   const k = KINDS[kind];
   const fin = kind === 'finale';
   const arLen = c.ar ? c.ar.replace(/[ً-ْٰ\n]/g, '').length : 0;
@@ -707,13 +868,13 @@ function back(n, size = {}) {
 
   const vars = `--a:${k.a};--b:${k.b};--c:${k.c};--ink:${k.ink};--tint:${k.tint};--soft:${k.soft}${size.lh ? `;--lh:${size.lh}` : ''}`;
   // The last card of a lesson says what is coming, so there is something to look forward to and to guess at.
-  const next = part !== 2 || fin ? '' : li + 1 < LESSONS.length ? `Next lesson: ${LESSONS[li + 1].title}` : 'Next: day 40, the last card!';
-  const days = fin ? 'THE LAST DAY' : `LESSON ${li + 1} OF ${LESSONS.length}`;
-  const dots = fin ? `<svg viewBox="0 0 10 10" width="2.6mm" height="2.6mm"><path d="${starPath(5, 5.2, 5, 2.2)}" fill="${Y2}"/></svg>`
+  const next = part !== 2 || fin ? '' : alone ? `Next: day ${DAYS}, the last card!` : li + 1 < LESSONS.length ? `Next lesson: ${LESSONS[li + 1].title}` : 'Next: a day to look back!';
+  const days = fin ? 'THE LAST DAY' : alone ? `ALL ${LESSONS.length} LESSONS` : `LESSON ${li + 1} OF ${LESSONS.length}`;
+  const dots = alone ? `<svg viewBox="0 0 10 10" width="2.6mm" height="2.6mm"><path d="${starPath(5, 5.2, 5, 2.2)}" fill="${Y2}"/></svg>`
     : `<i>${[0, 1, 2].map((i) => `<u${i <= part ? ' class="on"' : ''}></u>`).join('')}</i>`;
   return `<div class="back" data-n="${n}" style="${vars}"><div class="in">
     <div class="head">
-      ${halo(part, fin)}
+      ${halo(part, alone)}
       <svg class="ico" viewBox="-7 -7 114 114" font-family="Fredoka">${draw(ART[lesson.art]({ ink: k.ink, pop: k.pop, n }), k.ink)}</svg>
       <div class="meta"><span>${days}</span><span class="day">DAY ${n}</span></div>
       <div class="ttl"><h2${size.ts ? ` style="font-size:${size.ts}mm"` : ''}>${esc(lesson.title)}</h2></div>
@@ -736,61 +897,71 @@ function guide() {
     return `<section class="g-row"><div class="g-head"><b>${li + 1}</b><h3>${esc(lesson.title)}</h3><span>Days ${d} to ${d + 2}</span></div>
       <div class="g-cards">${lesson.cards.map((c, i) => box(lessonOf(d + i).kind, d + i, c, lesson)).join('')}</div></section>`;
   }).join('');
+  const note = (title, from, to) => (to ? `days ${dayOf(title, from)} to ${dayOf(title, to)}` : `day ${dayOf(title, from)}`);
   return `<div class="guide">
-    <h1>40 Days of Fajr: what the cards teach</h1>
-    <p class="g-sub">${esc(mosque)} · Rijal al-Fajr · for the imam, teachers and parents</p>
+    <h1>${DAYS} Days of Fajr: what the cards teach</h1>
+    <p class="g-sub">${esc(mosque)} · ${esc(programme())} · for the imam, teachers and parents</p>
     <div class="g-how">
-      <p>The back of every card carries a small lesson. There are <b>thirteen lessons of three days each</b>, and a last word on day 40. Staying on one idea for three mornings gives it time to settle: the child hears it, then learns it, then talks about it.</p>
+      <p>The back of every card carries a small lesson. There are <b>${LESSONS.length} lessons of three days each</b>, then a day to look back and a last word on day ${DAYS}. Staying on one idea for three mornings gives it time to settle: the child hears it, then learns it, then talks about it.</p>
       <ol>
         <li><b>Day one, the blue card: Did you know?</b> Read it aloud together after Fajr.</li>
         <li><b>Day two, the pink card: Learn it or say it.</b> Say it together a few times. Who can say it by heart? Where the card has Arabic words, the child colours in the little star on their corner once they know them.</li>
         <li><b>Day three, the purple card: Talk about it.</b> The children ask each other the question in pairs, one or two tell the group, and everyone takes the mission home and ticks its box when it is done.</li>
       </ol>
-      <p>Every lesson has its own picture. It is large at the top of its three backs, where its glow grows from day to day, and small at the foot of its three fronts, beside three dots that show which of the three days the card is. Laid side by side, the three fronts of a lesson join into one row of mosques. On every front a bar fills up over the forty days, with a notch for each week. The third card of a lesson names the next lesson at its foot, to give the children something to look forward to.</p>
+      <p>Every lesson has its own picture. It is large at the top of its three backs, where its glow grows from day to day, and small at the foot of its three fronts, beside three dots that show which of the three days the card is. Laid side by side, the three fronts of a lesson join into one row of mosques. On every front a bar fills up over the ${DAYS} days, with a notch for each week. The third card of a lesson names the next lesson at its foot, to give the children something to look forward to.</p>
       <p>Everything is taken from the Quran, Sahih al-Bukhari and Sahih Muslim, and each card prints its source (hadith numbers follow sunnah.com). Words inside quotation marks are a direct translation; where there are none, the hadith is retold more simply for young children. <b>Please read it all through before printing</b> and change anything you would say differently.</p>
+      <p>The cards come in two editions, ${Object.values(EDITIONS).join(' and ')}. The design, the pictures and the lessons are the same in both. What differs is the name printed on the cards and the sheets, and the words on the front of day 11: “First Row Fan” for the men, because the first row is the best row for men, and “Early for Salah” for the women (see Sahih Muslim 440). This guide belongs to <b>${esc(programme())}</b>.</p>
     </div>
     ${rows}
-    <section class="g-row"><div class="g-head"><b><svg viewBox="0 0 10 10"><path d="${starPath(5, 5.3, 4.4, 1.95)}" fill="${W}"/></svg></b><h3>${esc(FINALE.title)}</h3><span>Day 40</span></div>
+    <section class="g-row"><div class="g-head"><b><svg viewBox="0 0 10 10"><path d="${starPath(5, 5.3, 4.4, 1.95)}" fill="${W}"/></svg></b><h3>${esc(REVIEW.title)}</h3><span>Day ${DAYS - 1} · no new lesson: a day for the quiz below</span></div>
+      <div class="g-cards one">${box('review', DAYS - 1, REVIEW, REVIEW)}</div></section>
+    <section class="g-row"><div class="g-head"><b><svg viewBox="0 0 10 10"><path d="${starPath(5, 5.3, 4.4, 1.95)}" fill="${W}"/></svg></b><h3>${esc(FINALE.title)}</h3><span>Day ${DAYS}</span></div>
       <div class="g-cards one">${box('finale', DAYS, FINALE, FINALE)}</div></section>
-    <section class="g-row g-notes g-quiz"><div class="g-head"><b>?</b><h3>The big quiz</h3><span>for day 40, or any morning you want to look back</span></div>
-      <p>One question for each lesson, in order, and a last one for day 40. Ask the whole group, or make two teams. Every answer is on the cards.</p>
+    <section class="g-row g-notes g-quiz"><div class="g-head"><b>?</b><h3>The big quiz</h3><span>for day ${DAYS - 1}, the day to look back, or any other morning</span></div>
+      <p>One question for each lesson, in order, and a last one for day ${DAYS}. Ask the whole group, or make two teams. Every answer is on the cards.</p>
       <ol>${QUIZ.map(([q, a]) => `<li><b>${rich(q)}</b> ${rich(a)}</li>`).join('')}</ol></section>
     <section class="g-row g-notes"><div class="g-head"><b>!</b><h3>Notes for the teacher</h3><span>what the cards leave to you</span></div>
       <ul>
-        <li><b>Sins wiped away (days 5, 10, 19 and 37).</b> The cards keep the words of the hadith. The scholars explain that these are the smaller sins, and that the major ones need repentance (see Sahih Muslim 233).</li>
-        <li><b>Dua in sujud (days 13 to 15).</b> The hadith encourages plenty of dua in sujud. The schools differ on the details of making dua inside the obligatory prayer, so the cards leave the how and when to you.</li>
-        <li><b>Days 16 and 17.</b> That “the two rak‘ahs of Fajr” are the two sunnah rak‘ahs before the obligatory prayer, and that “the two cool prayers” are Fajr and Asr, is the explanation of the scholars. That is why those sentences stand outside the quotation marks.</li>
-        <li><b>The angels’ dua (day 20).</b> Other sahih narrations add: as long as he has not broken his wudu (Sahih al-Bukhari 445).</li>
-        <li><b>Day 23.</b> The words of the hadith are “what is in the Isha and the morning prayer”. “In congregation” is how it is understood.</li>
-        <li><b>Ameen (days 37 to 39).</b> The cards do not say whether Ameen is said aloud or quietly, because the schools differ. Follow the practice of your masjid.</li>
+        <li><b>Sins wiped away (days ${dayOf('A river at your door', 2)}, ${dayOf('Wudu makes you shine', 1)}, ${dayOf('Every step counts', 1)} and ${dayOf('Ameen with the angels', 1)}).</b> The cards keep the words of the hadith. The scholars explain that these are the smaller sins, and that the major ones need repentance (see Sahih Muslim 233).</li>
+        <li><b>Dua in sujud (${note('Closest to Allah', 1, 3)}).</b> The hadith encourages plenty of dua in sujud. The schools differ on the details of making dua inside the obligatory prayer, so the cards leave the how and when to you.</li>
+        <li><b>Days ${dayOf('Better than the world', 1)} and ${dayOf('Better than the world', 2)}.</b> That “the two rak‘ahs of Fajr” are the two sunnah rak‘ahs before the obligatory prayer, and that “the two cool prayers” are Fajr and Asr, is the explanation of the scholars. That is why those sentences stand outside the quotation marks.</li>
+        <li><b>The angels’ dua (${note('Every step counts', 2)}).</b> Other sahih narrations add: as long as he has not broken his wudu (Sahih al-Bukhari 445).</li>
+        <li><b>Day ${dayOf('Isha and Fajr', 2)}.</b> The words of the hadith are “what is in the Isha and the morning prayer”. “In congregation” is how it is understood.</li>
+        <li><b>What Allah loves most (${note('What Allah loves most', 1)}).</b> The hadith goes on to a third answer: jihad in the way of Allah. The card keeps to the first two, which a child can act on today. Day ${DAYS} says that the deeds most loved by Allah are those done regularly: one hadith names the deed, the other the way to do it. The question as the card has it, about the deed most loved by Allah, is in Sahih al-Bukhari 527 and in Sahih Muslim 85c on sunnah.com; the first narration in Sahih Muslim asks which deed is best.</li>
+        <li><b>After every prayer (${note('After every prayer', 1, 3)}).</b> In the story of the poor companions the words are “thirty-three times”. That it is thirty-three of each is in Sahih Muslim 597, which counts ninety-nine and completes one hundred with: La ilaha illallah, wahdahu la sharika lah, lahul-mulku wa lahul-hamd, wa huwa ‘ala kulli shay’in qadir. Whoever says this is forgiven, even if the sins are like the foam of the sea.</li>
+        <li><b>Before you sleep (${note('Before you sleep', 1, 3)}).</b> The scholars explain that the talk which is disliked after Isha is talk of no benefit that keeps a person up, not learning or time with family and guests. In the dua, sleep is spoken of as a death and waking as a return to life: the waking-up dua of day ${dayOf('The three knots', 2)} answers it. Young children may need this said gently.</li>
+        <li><b>Ameen (${note('Ameen with the angels', 1, 3)}).</b> The cards do not say whether Ameen is said aloud or quietly, because the schools differ. Follow the practice of your masjid.</li>
+        <li><b>He and him.</b> Inside quotation marks the words stay as the hadith has them. Everywhere else the cards are worded for boys and girls alike, and the two editions carry the same lessons.</li>
       </ul></section>
     <section class="g-row g-notes"><div class="g-head"><b>+</b><h3>Printing the cards</h3><span>for whoever prints and cuts them</span></div>
       <ul>
-        <li><b>Which file.</b> “Print by day” has two pages for each day: nine fronts of that day’s card, then their nine backs. Print the pair once for every nine children. “Full set” has one of each card on five sheets, for a single set or a sample.</li>
+        <li><b>Which file.</b> “Print by day” has two pages for each day: nine fronts of that day’s card, then their nine backs. Print the pair once for every nine children. “Full set” has one of each card on ${Math.ceil(DAYS / 9)} sheets, for a single set or a sample.</li>
+        <li><b>Two editions.</b> ${Object.values(EDITIONS).join(' and ')} have their own files. The name of the edition is printed at the foot of every card, on the white band, so the two piles can be told apart.</li>
         <li><b>Paper.</b> A4, thick white card: about 250 gsm, or the thickest your printer takes.</li>
         <li><b>Size.</b> Print at 100% (“actual size”), never “fit to page”. The cards are 63 by 88 mm, the size of ordinary playing cards, so they fit card sleeves and albums.</li>
         <li><b>Both sides.</b> Print the page of fronts, then the page of backs on the other side of the same sheet, turning the paper over on its long edge. Try one sheet first and hold it up to the light: each back should sit behind its own front.</li>
         <li><b>Cutting.</b> Cut along the short marks in the margins: four cuts across and four down.</li>
         <li><b>At a print shop.</b> The PDF files can be sent as they are; they are sharp at any size. The folder of pictures has every front and back on its own, at about 600 dots per inch.</li>
-        <li><b>For each child.</b> At the start, one collector chart to colour in day by day, one letter for parents and one card box. On day 40, one certificate.</li>
-        <li><b>The card box.</b> One sheet for each child, to cut out, fold and glue at home. It holds all forty cards.</li>
+        <li><b>For each child.</b> At the start, one collector chart to colour in day by day, one letter for parents and one card box. On day ${DAYS}, one certificate.</li>
+        <li><b>The card box.</b> One sheet for each child, to cut out, fold and glue at home. It holds all ${DAYS} cards.</li>
         <li><b>The poster.</b> For the noticeboard, a week or two before you start. Write the date and the time of Fajr on it.</li>
       </ul></section>
   </div>`;
 }
 
-/** An A4 chart with a circle for each day, for a child to colour in. */
+/** An A4 chart with a circle for each day, for a child to colour in: a row for each week, and the last day on its own. */
 function chart() {
   const cells = CARDS.map((c) => {
-    const col = (c.n - 1) % 8, row = Math.floor((c.n - 1) / 8);
-    const x = 24.5 + col * 23, y = 86 + row * 39;
+    const last = c.n === DAYS, col = (c.n - 1) % 7, row = Math.floor((c.n - 1) / 7);
+    const x = last ? 105 : 27 + col * 26, y = last ? 262 : 79 + row * 25, k = last ? 1.28 : 1;
     const pink = (col + row) % 2 === 1, ring = pink ? '#ff5fa8' : '#3f7bff', ink = pink ? '#b3156a' : '#1b3fae';
     const top = c.tag
-      ? `<path d="${starPath(x, y, 10.6, 9.1, 16)}" fill="#fff6cf" stroke="${Y2}" stroke-width=".6" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="7.6" fill="${W}" stroke="${Y2}" stroke-width=".35" stroke-dasharray="1 1"/>`
-      : `<circle cx="${x}" cy="${y}" r="9.4" fill="${W}" stroke="${ring}" stroke-width=".6" stroke-dasharray="1.5 1.3" stroke-linecap="round"/>`;
-    return `${top}<text x="${x}" y="${y + 3.3}" font-size="9" font-weight="700" text-anchor="middle" fill="${ink}" opacity=".32">${c.n}</text>
-      <text class="fit" data-max="21.5" x="${x}" y="${y + 15.2}" font-size="2.7" font-weight="600" text-anchor="middle" fill="${ink}">${esc(c.title)}</text>`;
+      ? `<path d="${starPath(x, y, 9.6 * k, 8.25 * k, 16)}" fill="#fff6cf" stroke="${Y2}" stroke-width=".6" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="${f(6.9 * k)}" fill="${W}" stroke="${Y2}" stroke-width=".35" stroke-dasharray="1 1"/>`
+      : `<circle cx="${x}" cy="${y}" r="8.8" fill="${W}" stroke="${ring}" stroke-width=".6" stroke-dasharray="1.5 1.3" stroke-linecap="round"/>`;
+    return `${top}<text x="${x}" y="${f(y + 3 * k)}" font-size="${f(8.3 * k)}" font-weight="700" text-anchor="middle" fill="${ink}" opacity=".32">${c.n}</text>
+      <text class="fit" data-max="${last ? 40 : 24}" x="${x}" y="${f(y + (last ? 18.6 : 13.9))}" font-size="${last ? 3.6 : 2.7}" font-weight="${last ? 700 : 600}" text-anchor="middle" fill="${ink}">${esc(worded(c).title)}</text>`;
   }).join('');
+  const weeks = Array.from({ length: Math.floor((DAYS - 1) / 7) }, (_, row) => `<text transform="translate(12.9 ${79 + row * 25}) rotate(-90)" font-size="2.5" font-weight="700" letter-spacing=".35" text-anchor="middle" fill="#5d6692">WEEK ${row + 1}</text>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm" font-family="Fredoka">
   <defs><linearGradient id="charttop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c3bc9"/><stop offset=".55" stop-color="#5f7bff"/><stop offset="1" stop-color="#ff5fa8"/></linearGradient>
   <clipPath id="chartclip"><rect x="10" y="10" width="190" height="52" rx="8"/></clipPath></defs>
@@ -798,17 +969,17 @@ function chart() {
   <rect x="10" y="10" width="190" height="52" rx="8" fill="url(#charttop)"/>
   <g clip-path="url(#chartclip)" fill="${W}"><circle cx="182" cy="14" r="26" opacity=".1"/><circle cx="24" cy="66" r="20" opacity=".08"/>
     ${[[178, 22, 2.8], [190, 40, 2], [171, 37, 1.5], [186, 54, 1.4], [193, 17, 1.3]].map(([x, y, s]) => `<path d="${sparklePath(x, y, s)}" opacity=".9"/>`).join('')}</g>
-  <text x="20" y="32.5" font-size="15.5" font-weight="700" fill="${W}">My 40 Days of Fajr</text>
-  <text x="20.3" y="42.5" font-size="5" font-weight="600" letter-spacing=".5" fill="${W}">${esc(mosque.toUpperCase())}</text>
-  <text x="20.3" y="53" font-size="4.3" font-weight="500" fill="${W}" opacity=".95">Colour in a circle every time you collect a card. Can you collect all 40?</text>
-  ${cells}
-  <text x="20" y="279" font-size="5" font-weight="600" fill="#1b3fae">My name</text><path d="M43 279.600H120" stroke="#5f7bff" stroke-width=".4" stroke-linecap="round"/>
-  <text x="128" y="279" font-size="5" font-weight="600" fill="#b3156a">I started on</text><path d="M158 279.600H190" stroke="#ff5fa8" stroke-width=".4" stroke-linecap="round"/>
-  <text x="105" y="289.5" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">RIJAL AL-FAJR</text>
+  <text x="20" y="32.5" font-size="15.5" font-weight="700" fill="${W}">My ${DAYS} Days of Fajr</text>
+  <text class="fit" data-max="150" x="20.3" y="42.5" font-size="5" font-weight="600" letter-spacing=".5" fill="${W}">${esc(`${mosque} · ${programme()}`.toUpperCase())}</text>
+  <text x="20.3" y="53" font-size="4.3" font-weight="500" fill="${W}" opacity=".95">Colour in a circle every time you collect a card. Can you collect all ${DAYS}?</text>
+  ${weeks}${cells}
+  <text x="20" y="263.5" font-size="5" font-weight="600" fill="#1b3fae">My name</text><path d="M42 264.100H86" stroke="#5f7bff" stroke-width=".4" stroke-linecap="round"/>
+  <text x="124" y="263.5" font-size="5" font-weight="600" fill="#b3156a">I started on</text><path d="M155.500 264.100H190" stroke="#ff5fa8" stroke-width=".4" stroke-linecap="round"/>
+  <text x="105" y="289.5" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">${esc(programme().toUpperCase())}</text>
 </svg>`;
 }
 
-/** An A4 certificate for the child who has collected all forty cards. */
+/** An A4 certificate for the child who has collected every card. */
 function certificate() {
   const sky = GRAND, cx = 105, cy = 75, ink = sky.ink;
   const rnd = seeded(DAYS * 7);
@@ -849,7 +1020,7 @@ function certificate() {
   <rect x="15" y="15" width="180" height="267" rx="4.2" fill="none" stroke="#b47609" stroke-width=".25" opacity=".85"/>
 
   <text class="fit" data-max="150" x="105" y="28.5" font-size="6.6" font-weight="600" letter-spacing=".6" text-anchor="middle" fill="${W}">${esc(mosque.toUpperCase())}</text>
-  <text x="105" y="35.6" font-size="4.2" font-weight="600" letter-spacing=".7" text-anchor="middle" fill="${W}">RIJAL AL-FAJR  ·  40 DAYS OF FAJR</text>
+  <text class="fit" data-max="150" x="105" y="35.6" font-size="4.2" font-weight="600" letter-spacing=".7" text-anchor="middle" fill="${W}">${esc(programme().toUpperCase())}  ·  ${DAYS} DAYS OF FAJR</text>
   <g transform="translate(${cx - 33} ${cy - 33}) scale(.66)">${draw(ART.grand({ ...sky, n: DAYS }), ink)}</g>
 
   <text x="105" y="141.5" font-size="5.2" font-weight="700" letter-spacing="1.7" text-anchor="middle" fill="#b3156a">CERTIFICATE</text>
@@ -860,8 +1031,8 @@ function certificate() {
   <text x="105" y="183" font-size="6" font-weight="500" text-anchor="middle" fill="#1d2760">This certificate is given to</text>
   ${rule(48, 162, 203)}
   <g font-size="6.4" font-weight="600" text-anchor="middle" fill="${ink}">
-    <text x="105" y="216">who prayed Fajr at the masjid for 40 days</text>
-    <text x="105" y="225.5">and collected all 40 cards. Masha’Allah!</text>
+    <text x="105" y="216">who prayed Fajr at the masjid for ${DAYS} days</text>
+    <text x="105" y="225.5">and collected all ${DAYS} cards. Masha’Allah!</text>
   </g>
 
   <rect x="30" y="234" width="150" height="29.5" rx="5" fill="#fff9e3" stroke="#ffe69a" stroke-width=".4"/>
@@ -877,11 +1048,12 @@ function certificate() {
 </svg>`;
 }
 
-/** A page to send home on the first day: what the forty days are, and how a parent can help. */
+/** A page to send home on the first day: what the fifty days are, and how a parent can help. */
 function letter() {
   const emblem = (art, i) => `<svg viewBox="-9 -9 118 118" font-family="Fredoka" style="background:${i % 2 ? '#f23f95' : '#2a5fe8'}">${draw(ART[art]({ ink: i % 2 ? '#a80f57' : '#1a2f9c', pop: i % 2 ? B : K, n: DAYS }), '#1a2f9c', false)}</svg>`;
   const lessons = LESSONS.map((l, i) => `<li>${emblem(l.art, i)}<span><b>${esc(l.title)}</b>Days ${i * 3 + 1} to ${i * 3 + 3}</span></li>`).join('')
-    + `<li>${emblem('grand', 0)}<span><b>${esc(FINALE.title)}</b>Day ${DAYS}</span></li>`;
+    + `<li>${emblem(REVIEW.art, LESSONS.length)}<span><b>${esc(REVIEW.title)}</b>Day ${DAYS - 1}</span></li>`
+    + `<li>${emblem(FINALE.art, LESSONS.length + 1)}<span><b>${esc(FINALE.title)}</b>Day ${DAYS}</span></li>`;
   const mini = (n, turn, x) => `<div class="l-card" style="left:${x - 31.5}mm;transform:rotate(${turn}deg) scale(.4)">${card(CARDS[n - 1])}</div>`;
   const kind = (k, day, colour, what) => `<div style="--ink:${KINDS[k].ink};--tint:${KINDS[k].tint};--soft:${KINDS[k].soft}"><b>${day} · ${colour}</b><span>${esc(KINDS[k].label)}</span>${what}</div>`;
   const rnd = seeded(77);
@@ -889,14 +1061,14 @@ function letter() {
   return `<div class="sheet letter">
     <div class="l-top">
       <svg class="l-stars" viewBox="0 0 186 44"><g fill="${W}"><circle cx="172" cy="2" r="30" opacity=".1"/><circle cx="14" cy="50" r="22" opacity=".08"/>${stars}</g></svg>
-      <div class="l-title"><p>${esc(mosque)} · Rijal al-Fajr</p><h1>40 Days of Fajr</h1><h2>A note for parents</h2></div>
-      ${mini(1, -9, 126)}${mini(20, 2, 147)}${mini(DAYS, 11, 168)}
+      <div class="l-title"><p>${esc(mosque)} · ${esc(programme())}</p><h1>${DAYS} Days of Fajr</h1><h2>A note for parents</h2></div>
+      ${mini(1, -9, 126)}${mini(DAYS / 2, 2, 147)}${mini(DAYS, 11, 168)}
     </div>
     <div class="l-body">
       <p class="l-hi">Assalamu alaykum,</p>
-      <p>For the next 40 days your child is invited to pray Fajr at the masjid. Every morning they come, they are given a card to keep. There are <b>40 different cards</b> to collect, one for each day, and a chart to colour in at home.</p>
+      <p>For the next ${DAYS} days your child is invited to pray Fajr at the masjid. Every morning they come, they are given a card to keep. There are <b>${DAYS} different cards</b> to collect, one for each day, and a chart to colour in at home.</p>
       <h3>What is on the cards</h3>
-      <p>The front is the card to collect. The back teaches a little, in words made simple for children: about salah, Fajr and Isha, wudu, dua, dhikr and the angels. Everything is taken from the Quran, Sahih al-Bukhari and Sahih Muslim, and every card prints where it is from. Each lesson stays for three mornings, so that it has time to settle:</p>
+      <p>The front is the card to collect. The back teaches a little, in words made simple for children: about salah, Fajr and Isha, wudu, dua, dhikr, kindness to parents and the angels. Everything is taken from the Quran, Sahih al-Bukhari and Sahih Muslim, and every card prints where it is from. Each lesson stays for three mornings, so that it has time to settle:</p>
       <div class="l-three">
         ${kind('know', 'Day one', 'blue', 'A hadith or an ayah, told simply.')}
         ${kind('learn', 'Day two', 'pink', 'A few words to learn or to say, some of them in Arabic.')}
@@ -916,11 +1088,11 @@ function letter() {
       <ul class="l-lessons">${lessons}</ul>
       <div class="l-fill"><span>We start on</span><i></i><span>Fajr at the masjid is at</span><i></i></div>
     </div>
-    <p class="l-foot">RIJAL AL-FAJR</p>
+    <p class="l-foot">${esc(programme().toUpperCase())}</p>
   </div>`;
 }
 
-/** A poster for the noticeboard, to say that the forty days are coming. */
+/** A poster for the noticeboard, to say that the fifty days are coming. */
 function poster() {
   const sky = SKIES[0], ink = sky.ink, cx = 105, cy = 172, base = 131;
   const rnd = seeded(4040);
@@ -931,7 +1103,7 @@ function poster() {
   let stars = '';
   for (let made = 0, tries = 0; made < 46 && tries < 3000; tries++) {
     const x = 18 + rnd() * 174, y = 18 + rnd() * 222;
-    if ((y > 20 && y < 126 && Math.abs(x - cx) < 88) || (y > 124 && y < 238 && Math.abs(x - cx) < 96 - (y > 215 ? 40 : 0))) continue;
+    if ((y < 126 && Math.abs(x - cx) < 88) || (y > 124 && y < 238 && Math.abs(x - cx) < 96 - (y > 215 ? 40 : 0))) continue;
     stars += made % 3 ? `<path d="${sparklePath(f(x), f(y), f(1.2 + rnd() * 2.4))}" fill="${made % 2 ? W : Y}" opacity="${f(0.7 + rnd() * 0.3)}"/>` : `<circle cx="${f(x)}" cy="${f(y)}" r="${f(0.4 + rnd() * 0.6)}" fill="${W}" opacity=".8"/>`;
     made++;
   }
@@ -940,7 +1112,7 @@ function poster() {
     return (word) => `<text ${t} y="${y + 2.6}" fill="${ink}" stroke="${ink}" stroke-width="6.4" stroke-linejoin="round" opacity=".45">${word}</text><text ${t} y="${y}" fill="${fill}" stroke="${ink}" stroke-width="6.4" stroke-linejoin="round" paint-order="stroke">${word}</text>`;
   };
   // Five cards held like a hand of cards: [day, turn, across, down].
-  const fan = [[1, -18, -50, 9], [36, 18, 50, 9], [20, -9, -26, 2.4], [9, 9, 26, 2.4], [DAYS, 0, 0, 0]]
+  const fan = [[1, -18, -50, 9], [43, 18, 50, 9], [DAYS / 2, -9, -26, 2.4], [9, 9, 26, 2.4], [DAYS, 0, 0, 0]]
     .map(([n, turn, dx, dy]) => `<div class="p-card" style="left:${f(cx + dx - 31.5)}mm;top:${f(cy + dy - 44)}mm;transform:rotate(${turn}deg) scale(.9)"><i></i><div>${card(CARDS[n - 1])}</div></div>`).join('');
   const rule = (x1, x2, y) => `<path d="M${x1} ${y}H${x2}" stroke="${sky.b}" stroke-width=".5" stroke-linecap="round"/>`;
   return `<div class="sheet poster">
@@ -958,12 +1130,13 @@ function poster() {
       <g transform="translate(-74 0) scale(2)">${skyline(sky, 0, base)}</g>
     </g>
     <rect x="12.6" y="12.6" width="184.8" height="271.8" rx="6.4" fill="none" stroke="${sky.b}" stroke-width=".5" opacity=".5"/>
-    <text class="fit" data-max="160" x="105" y="31" font-size="7.4" font-weight="600" letter-spacing=".7" text-anchor="middle" fill="${W}">${esc(mosque.toUpperCase())}</text>
-    ${title(66, Y)('40 Days')}${title(101, W)('of Fajr')}
+    <text class="fit" data-max="160" x="105" y="26.6" font-size="7.4" font-weight="600" letter-spacing=".7" text-anchor="middle" fill="${W}">${esc(mosque.toUpperCase())}</text>
+    <text class="fit" data-max="160" x="105" y="33.7" font-size="4.7" font-weight="600" letter-spacing=".8" text-anchor="middle" fill="${Y}">${esc(programme().toUpperCase())}</text>
+    ${title(66, Y)(`${DAYS} Days`)}${title(101, W)('of Fajr')}
     <rect x="24" y="109.5" width="162" height="13" rx="6.5" fill="${W}"/>
     <text class="fit" data-max="150" x="105" y="118.7" font-size="7.8" font-weight="600" text-anchor="middle" fill="${ink}">Come to Fajr. Collect a card every morning!</text>
     <g font-weight="600" text-anchor="middle" fill="${ink}">
-      <text x="105" y="270.6" font-size="5.4">40 cards to collect  ·  a little lesson on every card  ·  a certificate on day 40</text>
+      <text x="105" y="270.6" font-size="5.4">${DAYS} cards to collect  ·  a little lesson on every card  ·  a certificate on day ${DAYS}</text>
     </g>
     <g font-size="5" font-weight="600" fill="${ink}"><text x="26" y="280.4">We start on</text><text x="104" y="280.4">Fajr at the masjid is at</text></g>
     ${rule(56, 98, 281)}${rule(158, 186, 281)}
@@ -973,14 +1146,15 @@ function poster() {
 }
 
 /**
- * A box for the forty cards, to cut out, fold and glue: the back, a side, the front and the other side in a row,
- * with a lid above the back and a floor below it. Inside it is 67 by 92 millimetres, and 18 deep.
+ * A box for the fifty cards, to cut out, fold and glue: the back, a side, the front and the other side in a row,
+ * with a lid above the back and a floor below it. Inside it is 67 by 92 millimetres, and 22 deep:
+ * fifty cards on thick card make a pile of 15 to 19 millimetres.
  */
 function box() {
   const sky = SKIES[0], ink = sky.ink;
-  const x0 = 14, glue = 12, wide = 67, deep = 18, high = 92, tuck = 14, flap = 13;
+  const x0 = 10, glue = 12, wide = 67, deep = 22, high = 92, tuck = 14, flap = 13;
   const xB = x0 + glue, xS = xB + wide, xF = xS + deep, xT = xF + wide, xR = xT + deep;
-  const yT = 66, yB = yT + high, mid = xF + wide / 2;
+  const yT = 71, yB = yT + high, mid = xF + wide / 2;
   // The line to cut along, clockwise from where the lid meets the back.
   const tongue = (x1, x2, y, dir) => `L${x1} ${y}L${x1 + (x2 > x1 ? 1 : -1)} ${y + dir * 6}Q${x1 + (x2 > x1 ? 1.5 : -1.5)} ${y + dir * tuck} ${x1 + (x2 > x1 ? 10 : -10)} ${y + dir * tuck}L${x2 + (x2 > x1 ? -10 : 10)} ${y + dir * tuck}Q${x2 + (x2 > x1 ? -1.5 : 1.5)} ${y + dir * tuck} ${x2 + (x2 > x1 ? -1 : 1)} ${y + dir * 6}L${x2} ${y}`;
   const ear = (x1, x2, y, dir) => `L${x1} ${y}L${x1 + (x2 > x1 ? 2.5 : -2.5)} ${y + dir * flap}L${x2 + (x2 > x1 ? -2.5 : 2.5)} ${y + dir * flap}L${x2} ${y}`;
@@ -989,7 +1163,7 @@ function box() {
   const folds = `M${xB} ${yT}V${yB}M${xS} ${yT}V${yB}M${xF} ${yT}V${yB}M${xT} ${yT}V${yB}M${xB} ${yT}H${xF}M${xT} ${yT}H${xR}M${xB} ${yB}H${xF}M${xT} ${yB}H${xR}M${xB} ${yT - deep}H${xS}M${xB} ${yB + deep}H${xS}`;
   const rnd = seeded(909);
   const sprinkle = (x, y, w, h, count, col = W) => Array.from({ length: count }, () => `<path d="${sparklePath(f(x + 2 + rnd() * (w - 4)), f(y + 2 + rnd() * (h - 4)), f(0.7 + rnd() * 1.1))}" fill="${col}" opacity="${f(0.6 + rnd() * 0.4)}"/>`).join('');
-  const side = (x) => `<text transform="translate(${x + deep / 2 + 1.9} ${yT + high / 2}) rotate(-90)" font-size="5.2" font-weight="700" letter-spacing=".9" text-anchor="middle" fill="${W}">40 DAYS OF FAJR</text>`;
+  const side = (x) => `<text transform="translate(${x + deep / 2 + 1.9} ${yT + high / 2}) rotate(-90)" font-size="5.2" font-weight="700" letter-spacing=".9" text-anchor="middle" fill="${W}">${DAYS} DAYS OF FAJR</text>`;
   const title = (y, word) => { const t = `x="${mid}" font-size="10.4" font-weight="700" text-anchor="middle"`; return `<text ${t} y="${y + 0.8}" fill="${ink}" stroke="${ink}" stroke-width="2" stroke-linejoin="round" opacity=".45">${word}</text><text ${t} y="${y}" fill="${W}" stroke="${ink}" stroke-width="2" stroke-linejoin="round" paint-order="stroke">${word}</text>`; };
   const step = (n, y, ...lines) => `<circle cx="${x0 + 4}" cy="${y - 1.7}" r="3.6" fill="#f23f95"/><text x="${x0 + 4}" y="${y}" font-size="4.6" font-weight="700" text-anchor="middle" fill="${W}">${n}</text>${lines.map((l, i) => `<text x="${x0 + 11}" y="${y + i * 5.6}" font-size="4.3" font-weight="500" fill="#1d2760">${l}</text>`).join('')}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm" font-family="Fredoka">
@@ -1001,7 +1175,7 @@ function box() {
   </defs>
   <rect width="210" height="297" fill="${W}"/>
   <text x="${x0}" y="22" font-size="10.5" font-weight="700" fill="${ink}">A box for my Fajr cards</text>
-  <text x="${x0}" y="29.6" font-size="4.4" font-weight="500" fill="#5d6692">${esc(mosque)} · 40 Days of Fajr · print at 100% on thick white card</text>
+  <text class="fit" data-max="188" x="${x0}" y="29.6" font-size="4.4" font-weight="500" fill="#5d6692">${esc(mosque)} · ${esc(programme())} · print at 100% on thick white card</text>
 
   <g clip-path="url(#boxcut)">
     <rect x="${x0}" y="${yT - deep - tuck}" width="${xR - x0}" height="${high + (deep + tuck) * 2}" fill="#eef4ff"/>
@@ -1021,10 +1195,10 @@ function box() {
   <rect x="${xF + 8}" y="${yT + 67.5}" width="${wide - 16}" height="9.4" rx="4.7" fill="${W}"/>
   <text x="${xF + 12}" y="${yT + 73.6}" font-size="3.1" font-weight="600" fill="${ink}">Name</text><path d="M${xF + 22} ${yT + 74.2}H${xT - 12}" stroke="${sky.b}" stroke-width=".3" stroke-linecap="round"/>
 
-  <text x="${xB + wide / 2}" y="${yT + 26}" font-size="7.2" font-weight="700" text-anchor="middle" fill="${W}">40 Days of Fajr</text>
+  <text x="${xB + wide / 2}" y="${yT + 26}" font-size="7.2" font-weight="700" text-anchor="middle" fill="${W}">${DAYS} Days of Fajr</text>
   <text x="${xB + wide / 2}" y="${yT + 36}" font-size="3.9" font-weight="600" text-anchor="middle" fill="${W}">Keep your cards together,</text>
   <text x="${xB + wide / 2}" y="${yT + 41.4}" font-size="3.9" font-weight="600" text-anchor="middle" fill="${W}">somewhere clean and safe.</text>
-  <text x="${xB + wide / 2}" y="${yT + 51}" font-size="2.9" font-weight="600" letter-spacing=".45" text-anchor="middle" fill="${W}">RIJAL AL-FAJR</text>
+  <text x="${xB + wide / 2}" y="${yT + 51}" font-size="2.9" font-weight="600" letter-spacing=".45" text-anchor="middle" fill="${W}">${esc(programme().toUpperCase())}</text>
   ${side(xS)}${side(xT)}
   <text transform="translate(${x0 + glue / 2 + 1.3} ${yT + high / 2}) rotate(-90)" font-size="3.6" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#7f8bc4">GLUE HERE</text>
 
@@ -1038,7 +1212,7 @@ function box() {
   ${step(3, 249.6, 'Put glue on the tab that says “glue here”, and stick it inside the far side.')}
   ${step(4, 259.6, 'At the bottom, fold in the two small flaps, then tuck in the pink floor.')}
   ${step(5, 269.6, 'Put your cards in. Fold in the two small flaps at the top and tuck in the lid.')}
-  <text x="105" y="287" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">RIJAL AL-FAJR</text>
+  <text x="105" y="287" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">${esc(programme().toUpperCase())}</text>
 </svg>`;
 }
 
@@ -1052,7 +1226,7 @@ svg { display: block; }
 .sheet { position: relative; width: 210mm; height: 297mm; overflow: hidden; break-after: page; }
 .sheet .grid { position: absolute; left: 10.500mm; top: 16.500mm; display: grid; grid-template-columns: repeat(3, 63mm); grid-auto-rows: 88mm; }
 .sheet .marks { position: absolute; inset: 0; width: 210mm; height: 297mm; }
-.sheet .tip { position: absolute; top: 6mm; left: 0; right: 0; text-align: center; font-size: 7.500pt; font-weight: 500; color: #5d6692; }
+.sheet .tip { position: absolute; top: 6mm; left: 0; right: 0; text-align: center; font-size: 7pt; font-weight: 500; color: #5d6692; white-space: nowrap; }
 .sheet .grid > .gap { width: 63mm; height: 88mm; }
 @font-face { font-family: Naskh; src: url(data:font/woff2;base64,${naskh}) format('woff2'); font-weight: 400 700; }
 .back { position: relative; width: 63mm; height: 88mm; background: #fff; overflow: hidden; color: #1d2760; text-align: center; }
@@ -1109,9 +1283,10 @@ svg { display: block; }
 .guide .g-how p + p { margin-top: 1.4mm; }
 .guide .g-head b svg { display: inline-block; width: 3.6mm; height: 3.6mm; vertical-align: -.55mm; }
 .guide .g-row { break-inside: avoid; margin-top: 3.4mm; }
-.guide .g-notes { margin-top: 5mm; }
+.guide .g-notes { margin-top: 5mm; break-inside: auto; }
+.guide .g-notes .g-head, .guide .g-quiz > p { break-after: avoid; }
 .guide .g-notes ul { margin: 1.6mm 0 0 5mm; font-size: 8.6pt; }
-.guide .g-notes li { margin-top: .9mm; }
+.guide .g-notes li { margin-top: .9mm; break-inside: avoid; }
 .guide .g-notes li b { color: #1a2f9c; }
 .guide .g-head { display: flex; align-items: center; gap: 2mm; }
 .guide .g-head b { width: 6mm; height: 6mm; line-height: 6mm; border-radius: 50%; background: #1a2f9c; color: #fff; text-align: center; font-size: 9pt; }
@@ -1149,10 +1324,10 @@ svg { display: block; }
 .letter .l-help { padding: 0; list-style: none; counter-reset: help; columns: 2; column-gap: 7mm; }
 .letter .l-help li { position: relative; break-inside: avoid; padding: 0 0 2.4mm 8mm; counter-increment: help; }
 .letter .l-help li::before { content: counter(help); position: absolute; left: 0; top: .3mm; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: #f23f95; color: #fff; text-align: center; font-size: 9pt; font-weight: 700; line-height: 5.6mm; }
-.letter .l-lessons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.6mm 3mm; padding: 0; list-style: none; }
-.letter .l-lessons li { display: flex; align-items: center; gap: 1.9mm; font-size: 8pt; line-height: 1.2; color: #5d6692; }
+.letter .l-lessons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3.2mm 2.4mm; padding: 0; list-style: none; }
+.letter .l-lessons li { display: flex; align-items: center; gap: 1.7mm; font-size: 7.8pt; line-height: 1.18; color: #5d6692; }
 .letter .l-lessons svg { flex: none; width: 10mm; height: 10mm; border-radius: 50%; }
-.letter .l-lessons b { display: block; font-size: 9.2pt; }
+.letter .l-lessons b { display: block; font-size: 8.8pt; }
 .letter .l-fill { display: flex; align-items: flex-end; gap: 2.5mm; margin-top: 6.5mm; font-weight: 600; color: #1a2f9c; }
 .letter .l-fill i { flex: 1; height: 5mm; border-bottom: .35mm solid #5f7bff; }
 .letter .l-foot { position: absolute; left: 0; right: 0; bottom: 7.5mm; text-align: center; font-size: 7pt; font-weight: 600; letter-spacing: .5mm; color: #1b3fae; opacity: .8; }
@@ -1245,9 +1420,12 @@ async function measure(browser) {
   return sizes;
 }
 
-async function main() {
-  const browser = await chromium.launch();
-  const out = (name) => path.join(__dirname, name);
+/** Makes every file of one edition, into its own folder. `sizes` are the type sizes of the backs, see measure(). */
+async function make(browser, sizes) {
+  const dir = path.join(__dirname, edition);
+  fs.mkdirSync(dir, { recursive: true });
+  const out = (name) => path.join(dir, name);
+  const file = (what) => `${slug}-${DAYS}-days-${edition}-${what}`;
   const pdf = async (html, name) => {
     const page = await browser.newPage();
     await page.setContent(doc(html), { waitUntil: 'load' });
@@ -1255,34 +1433,34 @@ async function main() {
     await page.pdf({ path: out(name), width: '210mm', height: '297mm', printBackground: true, preferCSSPageSize: true });
     await page.close();
   };
-  const sizes = await measure(browser);
   const days = CARDS.map((c) => c.n);
+  const who = `${mosque} · ${programme()}`;
 
   // One of each card: a page of fronts, then the page of their backs.
   const all = CARDS.map(card);
   const setPages = [];
   for (let i = 0; i < all.length; i += 9) {
     const last = Math.min(i + 9, DAYS);
-    setPages.push(sheet(all.slice(i, i + 9), `${mosque} · 40 Days of Fajr · cards ${i + 1} to ${last}, front · ${HOW}`));
-    setPages.push(backSheet(days.slice(i, i + 9), sizes, `${mosque} · 40 Days of Fajr · cards ${i + 1} to ${last}, back · ${FLIP}`));
+    setPages.push(sheet(all.slice(i, i + 9), `${who} · cards ${i + 1} to ${last}, front · ${HOW}`));
+    setPages.push(backSheet(days.slice(i, i + 9), sizes, `${who} · cards ${i + 1} to ${last}, back · ${FLIP}`));
   }
-  await pdf(setPages.join(''), `${slug}-40-days-full-set.pdf`);
+  await pdf(setPages.join(''), file('full-set.pdf'));
 
   // For each day, nine of the same card and then nine of its back: print as many pairs of pages as there are children.
   await pdf(CARDS.map((c) => {
     const { lesson } = lessonOf(c.n);
-    return sheet(Array.from({ length: 9 }, () => card(c)), `${mosque} · 40 Days of Fajr · Day ${c.n}: ${c.title}, front · ${HOW}`)
-      + backSheet(Array(9).fill(c.n), sizes, `${mosque} · 40 Days of Fajr · Day ${c.n}, back: ${lesson.title} · ${FLIP}`);
-  }).join(''), `${slug}-40-days-print-by-day.pdf`);
+    return sheet(Array.from({ length: 9 }, () => card(c)), `${who} · Day ${c.n}: ${worded(c).title}, front · ${HOW}`)
+      + backSheet(Array(9).fill(c.n), sizes, `${who} · Day ${c.n}, back: ${lesson.title} · ${FLIP}`);
+  }).join(''), file('print-by-day.pdf'));
 
-  await pdf(chart(), `${slug}-40-days-collector-chart.pdf`);
-  await pdf(certificate(), `${slug}-40-days-certificate.pdf`);
-  await pdf(letter(), `${slug}-40-days-parent-letter.pdf`);
-  await pdf(poster(), `${slug}-40-days-poster.pdf`);
-  await pdf(box(), `${slug}-40-days-card-box.pdf`);
-  await pdf(`<style>@page { margin: 13mm 12mm 12mm; }</style>${guide()}`, `${slug}-40-days-lesson-guide.pdf`);
+  await pdf(chart(), file('collector-chart.pdf'));
+  await pdf(certificate(), file('certificate.pdf'));
+  await pdf(letter(), file('parent-letter.pdf'));
+  await pdf(poster(), file('poster.pdf'));
+  await pdf(box(), file('card-box.pdf'));
+  await pdf(`<style>@page { margin: 13mm 12mm 12mm; }</style>${guide()}`, file('lesson-guide.pdf'));
 
-  // Pictures: every front and back on its own, and all forty together.
+  // Pictures: every front and back on its own.
   const allBacks = days.map((n) => back(n, sizes[n]));
   fs.rmSync(out('png'), { recursive: true, force: true });
   fs.mkdirSync(out('png'));
@@ -1291,26 +1469,37 @@ async function main() {
   await fit(one);
   const fronts = one.locator('svg.card'), behind = one.locator('.back');
   for (let i = 0; i < DAYS; i++) {
-    const name = `png/day-${String(i + 1).padStart(2, '0')}-${CARDS[i].title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    const name = `png/day-${String(i + 1).padStart(2, '0')}-${worded(CARDS[i]).title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
     await fronts.nth(i).screenshot({ path: out(`${name}.png`) });
     await behind.nth(i).screenshot({ path: out(`${name}-back.png`) });
   }
   await one.close();
 
-  const lessons = await browser.newPage({ deviceScaleFactor: 2 });
-  await lessons.setContent(doc(`<div id="wall" style="display:inline-grid;grid-template-columns:repeat(6,63mm);gap:3mm;padding:5mm;background:#eef1fb">${allBacks.join('')}</div>`), { waitUntil: 'load' });
-  await lessons.evaluate(() => document.fonts.ready);
-  await lessons.locator('#wall').screenshot({ path: out(`${slug}-40-days-lessons-preview.png`) });
-  await lessons.close();
+  // All the cards together, to look over: every back, and every front.
+  const wall = async (cells, cols, name) => {
+    const page = await browser.newPage({ deviceScaleFactor: 1.5 });
+    await page.setContent(doc(`<div id="wall" style="display:inline-grid;grid-template-columns:repeat(${cols},63mm);gap:3mm;padding:5mm;background:#eef1fb">${cells.join('')}</div>`), { waitUntil: 'load' });
+    await fit(page);
+    await page.locator('#wall').screenshot({ path: out(name) });
+    await page.close();
+  };
+  await wall(allBacks, 6, file('lessons-preview.png'));
+  await wall(all, 10, file('preview.png'));
+  console.log(`made ${DAYS} cards for ${who}`);
+}
 
-  const wall = await browser.newPage({ deviceScaleFactor: 2 });
-  await wall.setContent(doc(`<div id="wall" style="display:inline-grid;grid-template-columns:repeat(8,63mm);gap:3mm;padding:5mm;background:#eef1fb">${all.join('')}</div>`), { waitUntil: 'load' });
-  await fit(wall);
-  await wall.locator('#wall').screenshot({ path: out(`${slug}-40-days-preview.png`) });
+async function main() {
+  const asked = (process.argv[3] || '').toLowerCase();
+  if (asked && !EDITIONS[asked]) throw new Error(`There is no "${asked}" edition: choose from ${Object.keys(EDITIONS).join(', ')}.`);
+  const browser = await chromium.launch();
+  const sizes = await measure(browser);
+  for (const key of asked ? [asked] : Object.keys(EDITIONS)) {
+    edition = key;
+    await make(browser, sizes);
+  }
   await browser.close();
-  console.log(`made ${DAYS} cards for ${mosque}`);
 }
 
 // Run as a program, this makes the files. Required from another script, it lends out its parts.
 if (require.main === module) main();
-else module.exports = { mosque, DAYS, CARDS, LESSONS, FINALE, KINDS, SKIES, GRAND, ART, lessonOf, labelOf, tierOf, card, back, chart, certificate, letter, poster, box, guide, css, doc, sheet, backSheet, fit, measure, draw, seeded, starPath, heartPath, sparklePath, face, P, C, E, R, L, T };
+else module.exports = { mosque, DAYS, PROGRAMME, EDITIONS, programme, setEdition: (key) => { edition = key; }, worded, CARDS, LESSONS, REVIEW, FINALE, QUIZ, KINDS, SKIES, GRAND, ART, lessonOf, labelOf, tierOf, card, back, chart, certificate, letter, poster, box, guide, css, doc, sheet, backSheet, fit, measure, draw, seeded, starPath, heartPath, sparklePath, face, P, C, E, R, L, T };
