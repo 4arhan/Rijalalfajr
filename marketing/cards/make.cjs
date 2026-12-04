@@ -14,18 +14,28 @@
 //   <mosque>-50-days-<edition>-parent-letter.pdf   a page to send home on the first day
 //   <mosque>-50-days-<edition>-poster.pdf          a poster for the noticeboard
 //   <mosque>-50-days-<edition>-card-box.pdf        a box to cut out, fold and glue, to keep the fifty cards in
+//   <mosque>-50-days-<edition>-proof-sheet.pdf     one sheet to print first: it checks the size, the two sides and the colours
+//   <mosque>-50-days-<edition>-print-order.pdf     a page for the print shop: the card, the settings and how many of each
+//   <mosque>-50-days-<edition>-planner.pdf         all fifty days on a page, for whoever hands out the cards
 //   <mosque>-50-days-<edition>-preview.png         all fifty fronts at a glance
 //   <mosque>-50-days-<edition>-lessons-preview.png all fifty backs at a glance
 //   png/                                           each front and back as a picture, about 600 dots per inch
 // Everything in the PDFs is drawn as shapes and type, not pictures, so it prints sharp at any size.
+// It needs Playwright. pdf-lib is asked for too (npm install, in this folder), but the cards can be made without it: see byDay().
 const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
+let pdfLib = null;
+try { pdfLib = require('pdf-lib'); } catch { /* not installed: the browser writes the print-by-day file by itself */ }
 
 const mosque = (require.main === module && process.argv[2]) || process.env.MOSQUE || 'Virgin Mary Mosque';
 const slug = mosque.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const font = fs.readFileSync(path.join(__dirname, 'fonts/fredoka-latin-wght-normal.woff2')).toString('base64');
-const naskh = fs.readFileSync(path.join(__dirname, 'fonts/noto-naskh-arabic-arabic-wght-normal.woff2')).toString('base64');
+// The fonts: one file for each weight, cut from the variable fonts with fontTools (varLib.instancer).
+// A variable font is written into a PDF as drawings; these are embedded as real fonts, which print shops prefer.
+const fontFaces = (family, stem) => [400, 500, 600, 700].map((w) => {
+  const data = fs.readFileSync(path.join(__dirname, `fonts/${stem}-${w}.woff2`)).toString('base64');
+  return `@font-face { font-family: ${family}; src: url(data:font/woff2;base64,${data}) format('woff2'); font-weight: ${w}; }`;
+}).join('\n');
 const DAYS = 50;
 // The programme and its editions. To add or rename an edition, change it here: nothing else needs to know.
 const PROGRAMME = 'Heroes of Fajr';
@@ -33,6 +43,8 @@ const EDITIONS = { men: 'Men', women: 'Women' };
 let edition = EDITIONS[process.env.EDITION] ? process.env.EDITION : 'men';
 /** The name printed on every card and sheet: the programme, and which edition this is. */
 const programme = () => `${PROGRAMME} – ${EDITIONS[edition]}`;
+/** The name of one of the files of the edition being made. */
+const fileName = (what) => `${slug}-${DAYS}-days-${edition}-${what}`;
 
 // ---------- colours ----------
 const Y = '#ffd84a', Y2 = '#ffb21f', O = '#ff8a3d', K = '#ff5fa8', B = '#3f7bff', LB = '#a9d8ff', W = '#ffffff', CREAM = '#fff4c4';
@@ -929,7 +941,7 @@ function guide() {
         <li><b>Day ${dayOf('Isha and Fajr', 2)}.</b> The words of the hadith are “what is in the Isha and the morning prayer”. “In congregation” is how it is understood.</li>
         <li><b>What Allah loves most (${note('What Allah loves most', 1)}).</b> The hadith goes on to a third answer: jihad in the way of Allah. The card keeps to the first two, which a child can act on today. Day ${DAYS} says that the deeds most loved by Allah are those done regularly: one hadith names the deed, the other the way to do it. The question as the card has it, about the deed most loved by Allah, is in Sahih al-Bukhari 527 and in Sahih Muslim 85c on sunnah.com; the first narration in Sahih Muslim asks which deed is best.</li>
         <li><b>After every prayer (${note('After every prayer', 1, 3)}).</b> In the story of the poor companions the words are “thirty-three times”. That it is thirty-three of each is in Sahih Muslim 597, which counts ninety-nine and completes one hundred with: La ilaha illallah, wahdahu la sharika lah, lahul-mulku wa lahul-hamd, wa huwa ‘ala kulli shay’in qadir. Whoever says this is forgiven, even if the sins are like the foam of the sea.</li>
-        <li><b>Before you sleep (${note('Before you sleep', 1, 3)}).</b> The scholars explain that the talk which is disliked after Isha is talk of no benefit that keeps a person up, not learning or time with family and guests. In the dua, sleep is spoken of as a death and waking as a return to life: the waking-up dua of day ${dayOf('The three knots', 2)} answers it. Young children may need this said gently.</li>
+        <li><b>Before you sleep (${note('Before you sleep', 1, 3)}).</b> Imam an-Nawawi explains, in Riyad as-Salihin, that what is disliked after Isha is ordinary talk that there is no need for. Talk about good, such as learning, or talking with a guest or with someone who needs something, is not disliked. In the dua, sleep is spoken of as a death and waking as a return to life: the waking-up dua of day ${dayOf('The three knots', 2)} answers it. Young children may need this said gently.</li>
         <li><b>Ameen (${note('Ameen with the angels', 1, 3)}).</b> The cards do not say whether Ameen is said aloud or quietly, because the schools differ. Follow the practice of your masjid.</li>
         <li><b>He and him.</b> Inside quotation marks the words stay as the hadith has them. Everywhere else the cards are worded for boys and girls alike, and the two editions carry the same lessons.</li>
       </ul></section>
@@ -937,14 +949,16 @@ function guide() {
       <ul>
         <li><b>Which file.</b> “Print by day” has two pages for each day: nine fronts of that day’s card, then their nine backs. Print the pair once for every nine children. “Full set” has one of each card on ${Math.ceil(DAYS / 9)} sheets, for a single set or a sample.</li>
         <li><b>Two editions.</b> ${Object.values(EDITIONS).join(' and ')} have their own files. The name of the edition is printed at the foot of every card, on the white band, so the two piles can be told apart.</li>
-        <li><b>Paper.</b> A4, thick white card: about 250 gsm, or the thickest your printer takes.</li>
-        <li><b>Size.</b> Print at 100% (“actual size”), never “fit to page”. The cards are 63 by 88 mm, the size of ordinary playing cards, so they fit card sleeves and albums.</li>
-        <li><b>Both sides.</b> Print the page of fronts, then the page of backs on the other side of the same sheet, turning the paper over on its long edge. Try one sheet first and hold it up to the light: each back should sit behind its own front.</li>
-        <li><b>Cutting.</b> Cut along the short marks in the margins: four cuts across and four down.</li>
-        <li><b>At a print shop.</b> The PDF files can be sent as they are; they are sharp at any size. The folder of pictures has every front and back on its own, at about 600 dots per inch.</li>
+        <li><b>One sheet first.</b> The proof sheet has six of the cards and, printed on it, three things to check: the size, the two sides and the colours. Print it on the card you mean to use, before all the others.</li>
+        <li><b>Paper.</b> A4, thick white card that is not glossy, so that the children can write on it: 300 gsm at a print shop, or the thickest your own printer takes.</li>
+        <li><b>Size.</b> Print at 100% (“actual size”), never “fit to page”. The line at the foot of every sheet then measures 100 mm. The cards are 63 by 88 mm, the size of ordinary playing cards, so they fit card sleeves and albums.</li>
+        <li><b>Both sides.</b> Print the page of fronts, then the page of backs on the other side of the same sheet, turning the paper over on its long edge. Held up to the light, each back should sit behind its own front.</li>
+        <li><b>Cutting.</b> Cut along the short marks in the margins: four cuts across and four down. Keep the sheets in day order, and the piles of cards come out in day order too.</li>
+        <li><b>At a print shop.</b> Hand over the print order page with the files: it lists the card, the settings and how many of each page. The PDF files can be sent as they are; they are sharp at any size. The folder of pictures has every front and back on its own, at about 600 dots per inch.</li>
         <li><b>For each child.</b> At the start, one collector chart to colour in day by day, one letter for parents and one card box. On day ${DAYS}, one certificate.</li>
         <li><b>The card box.</b> One sheet for each child, to cut out, fold and glue at home. It holds all ${DAYS} cards.</li>
         <li><b>The poster.</b> For the noticeboard, a week or two before you start. Write the date and the time of Fajr on it.</li>
+        <li><b>The planner.</b> All ${DAYS} days on one page, for whoever hands out the cards: the card of each day, what its back teaches, a line for the date and a box to tick.</li>
       </ul></section>
   </div>`;
 }
@@ -1212,13 +1226,14 @@ function box() {
   ${step(3, 249.6, 'Put glue on the tab that says “glue here”, and stick it inside the far side.')}
   ${step(4, 259.6, 'At the bottom, fold in the two small flaps, then tuck in the pink floor.')}
   ${step(5, 269.6, 'Put your cards in. Fold in the two small flaps at the top and tuck in the lid.')}
+  ${ruler(x0, 280.2)}
   <text x="105" y="287" font-size="2.9" font-weight="600" letter-spacing=".5" text-anchor="middle" fill="#1b3fae" opacity=".8">${esc(programme().toUpperCase())}</text>
 </svg>`;
 }
 
 // ---------- pages ----------
 const css = `
-@font-face { font-family: Fredoka; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 300 700; }
+${fontFaces('Fredoka', 'fredoka-latin')}
 @page { size: 210mm 297mm; margin: 0; }
 * { box-sizing: border-box; margin: 0; }
 html, body { background: #fff; font-family: Fredoka, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1228,7 +1243,7 @@ svg { display: block; }
 .sheet .marks { position: absolute; inset: 0; width: 210mm; height: 297mm; }
 .sheet .tip { position: absolute; top: 6mm; left: 0; right: 0; text-align: center; font-size: 7pt; font-weight: 500; color: #5d6692; white-space: nowrap; }
 .sheet .grid > .gap { width: 63mm; height: 88mm; }
-@font-face { font-family: Naskh; src: url(data:font/woff2;base64,${naskh}) format('woff2'); font-weight: 400 700; }
+${fontFaces('Naskh', 'noto-naskh-arabic')}
 .back { position: relative; width: 63mm; height: 88mm; background: #fff; overflow: hidden; color: #1d2760; text-align: center; }
 .back .in { position: absolute; left: 2.5mm; top: 2.5mm; width: 58mm; height: 83mm; border-radius: 3.4mm; overflow: hidden; background: var(--tint); display: flex; flex-direction: column; }
 .back .head { position: relative; flex: none; height: 22.4mm; padding: 2.6mm 3.2mm 0 22.4mm; color: #fff; text-align: left; background: linear-gradient(112deg, var(--a), var(--b) 58%, var(--c)); }
@@ -1272,7 +1287,7 @@ svg { display: block; }
 .back .tick { position: absolute; right: 2mm; top: -1.5mm; width: 5.2mm; height: 5.2mm; border-radius: 1.3mm; background: #fff; border: .4mm solid #a86100; }
 .back .foot { flex: none; padding: 0 2.6mm 1.9mm; }
 .back .src { display: inline-flex; align-items: center; gap: 1.1mm; height: 4.2mm; padding: 0 2.1mm; border-radius: 2.1mm; background: #fff; border: .25mm solid var(--soft); color: var(--ink); font-size: 1.95mm; font-weight: 600; white-space: nowrap; }
-.back .care { margin-top: .7mm; font-size: 1.75mm; font-weight: 600; color: var(--ink); opacity: .85; }
+.back .care { height: 2.12mm; margin-top: .7mm; font-size: 1.85mm; line-height: 2.12mm; font-weight: 600; color: var(--ink); }
 .back .next { display: flex; justify-content: center; align-items: center; gap: .9mm; height: 2.12mm; margin-top: .7mm; font-size: 1.95mm; line-height: 2.12mm; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .guide { color: #1d2760; font-size: 8.1pt; line-height: 1.32; }
 .guide h1 { font-size: 19pt; font-weight: 700; color: #1a2f9c; }
@@ -1333,34 +1348,217 @@ svg { display: block; }
 .letter .l-foot { position: absolute; left: 0; right: 0; bottom: 7.5mm; text-align: center; font-size: 7pt; font-weight: 600; letter-spacing: .5mm; color: #1b3fae; opacity: .8; }
 .letter .saw { font-family: Naskh; font-size: 1.1em; line-height: 0; }
 .poster .bg { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
+.proof { grid-column: 1 / 4; width: 189mm; height: 88mm; padding: 5mm 6mm 4mm; color: #1d2760; font-size: 10.2pt; line-height: 1.32; }
+.proof .pr-in { height: 100%; padding: 4mm 6mm; border: .4mm solid #cfe0ff; border-radius: 4mm; background: #f6f9ff; }
+.proof h2 { font-size: 15pt; font-weight: 700; line-height: 1.15; color: #1a2f9c; }
+.proof h2 span { margin-left: 3mm; font-size: 9.6pt; font-weight: 600; color: #a80f57; }
+.proof b { color: #1a2f9c; }
+.proof code { font-family: inherit; font-weight: 600; color: #a80f57; }
+.proof ol { list-style: none; margin-top: 3mm; padding: 0; counter-reset: pr; }
+.proof li { position: relative; padding: 0 0 2.6mm 8.4mm; counter-increment: pr; }
+.proof li::before { content: counter(pr); position: absolute; left: 0; top: -.1mm; width: 5.8mm; height: 5.8mm; border-radius: 50%; background: #f23f95; color: #fff; text-align: center; font-size: 9pt; font-weight: 700; line-height: 5.8mm; }
+.proof .pr-rule { width: 150mm; height: 5mm; margin: .6mm 0 .2mm; }
+.proof .pr-ok { display: flex; align-items: center; gap: 2.4mm; font-weight: 600; color: #1a2f9c; }
+.proof .pr-ok i { flex: none; width: 5mm; height: 5mm; border-radius: 1.2mm; background: #fff; border: .4mm solid #1a2f9c; }
+.proof .pr-lab { margin: 4.2mm 0 .8mm; font-size: 7.4pt; font-weight: 700; letter-spacing: .25mm; text-transform: uppercase; color: #a80f57; }
+.proof .pr-fill { display: flex; align-items: flex-end; gap: 2mm; }
+.proof .pr-fill i { flex: 1; height: 7mm; border-bottom: .35mm solid #5f7bff; }
+.proof .pr-set span { white-space: nowrap; }
+.proof .pr-fill i.long { flex: 2.4; }
+.order, .plan { padding: 12mm 14mm 0; color: #1d2760; font-size: 9.3pt; line-height: 1.33; }
+.plan { padding: 12mm 11.5mm 0; }
+.order h1, .plan h1 { font-size: 21pt; font-weight: 700; line-height: 1.1; color: #1a2f9c; }
+.order .o-sub, .plan .o-sub { margin-top: 1mm; font-weight: 600; color: #a80f57; }
+.order .o-lead { margin-top: 3mm; padding: 2.4mm 4mm; border-radius: 3mm; background: #f3f6ff; }
+.order h2 { display: flex; align-items: center; gap: 2.2mm; margin: 4.5mm 0 1.5mm; font-size: 13pt; font-weight: 700; color: #1a2f9c; }
+.order h2 i { flex: none; width: 6.2mm; height: 6.2mm; border-radius: 50%; background: #f23f95; color: #fff; font-style: normal; font-size: 9.6pt; line-height: 6.2mm; text-align: center; }
+.order b { color: #1a2f9c; }
+.order code { font-family: inherit; font-weight: 600; color: #a80f57; white-space: nowrap; }
+.order .o-two { display: grid; grid-template-columns: 1fr 60mm; gap: 7mm; align-items: start; margin-top: 2mm; }
+.order ul { list-style: none; padding: 0; }
+.order .o-ticks li { position: relative; padding: 0 0 1.5mm 7.2mm; }
+.order .o-ticks li::before { content: ''; position: absolute; left: 0; top: .3mm; width: 4mm; height: 4mm; border-radius: 1mm; background: #fff; border: .35mm solid #1a2f9c; }
+.order table { width: 100%; border-collapse: collapse; font-size: 8.8pt; }
+.order th { padding: 1.1mm 2mm; background: #1a2f9c; color: #fff; font-weight: 600; text-align: left; }
+.order td { padding: 1mm 2mm; border-bottom: .25mm solid #dfe6fb; }
+.order .o-count th, .order .o-count td { text-align: center; }
+.order .o-fill { display: flex; align-items: flex-end; gap: 2mm; margin-top: 1.5mm; font-weight: 600; color: #1a2f9c; }
+.order .o-fill i { flex: 1; height: 6mm; border-bottom: .35mm solid #5f7bff; }
+.order .o-note { font-size: 8.8pt; font-weight: 500; color: #5d6692; }
+.order .o-know li { position: relative; padding: 0 0 1.1mm 4.6mm; }
+.order .o-know li::before { content: ''; position: absolute; left: .6mm; top: 1.5mm; width: 1.6mm; height: 1.6mm; border-radius: 50%; background: #f23f95; }
+.order .o-foot, .plan .o-foot { position: absolute; left: 0; right: 0; bottom: 7.5mm; text-align: center; font-size: 7pt; font-weight: 600; letter-spacing: .5mm; color: #1b3fae; opacity: .8; }
+.plan .p-key { display: grid; grid-template-columns: 1fr 1fr; gap: .8mm 6mm; margin-top: 3mm; padding: 2.2mm 4mm; border-radius: 3mm; background: #f3f6ff; font-size: 8.4pt; line-height: 1.3; }
+.plan .p-key span { display: flex; align-items: center; gap: 1.6mm; }
+.plan .p-key b { color: var(--ink); }
+.plan .p-key i, .plan .what em i { flex: none; width: 2.3mm; height: 2.3mm; border-radius: 50%; background: var(--ink); }
+.plan s { flex: none; height: 3.7mm; padding: 0 1.7mm; border-radius: 1.85mm; background: #ffe58a; color: #7a4600; font-size: 6.4pt; font-weight: 700; line-height: 3.7mm; text-decoration: none; white-space: nowrap; }
+.plan .p-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6mm; margin-top: 2.6mm; }
+.plan ol { list-style: none; padding: 0; }
+.plan li { display: flex; align-items: center; gap: 2mm; height: 8.6mm; border-bottom: .2mm solid #dfe6fb; }
+.plan li.week { border-bottom: .5mm solid #9fb2ee; }
+.plan li.head { height: 5.4mm; border-bottom: .35mm solid #1a2f9c; font-size: 6.8pt; font-weight: 700; letter-spacing: .15mm; text-transform: uppercase; color: #1a2f9c; }
+.plan .h-box { width: 8.4mm; margin-left: -2.1mm; text-align: center; }
+.plan .h-n { width: 7.6mm; margin-left: -2.1mm; text-align: center; }
+.plan .h-date { width: 12mm; text-align: center; }
+.plan .box { flex: none; width: 4.2mm; height: 4.2mm; border-radius: 1mm; border: .35mm solid #1a2f9c; }
+.plan .n { flex: none; width: 7.6mm; height: 5.4mm; border-radius: 2.7mm; background: var(--ink); color: #fff; font-size: 8.6pt; font-weight: 700; line-height: 5.4mm; text-align: center; }
+.plan .date { flex: none; width: 12mm; height: 5.2mm; border-bottom: .3mm solid #9fb2ee; text-decoration: none; }
+.plan .what { flex: 1; min-width: 0; line-height: 1.17; white-space: nowrap; overflow: hidden; }
+.plan .what b { display: flex; align-items: center; gap: 2mm; height: 3.9mm; font-size: 9pt; font-weight: 700; }
+.plan .what em { display: flex; align-items: center; gap: 1.2mm; font-style: normal; font-size: 7.3pt; font-weight: 500; color: #5d6692; }
+.plan .p-note { margin-top: 2.6mm; font-size: 8.4pt; line-height: 1.33; }
 .poster .p-card { position: absolute; width: 63mm; height: 88mm; }
 .poster .p-card i { position: absolute; left: 1.3mm; top: 2mm; width: 63mm; height: 88mm; border-radius: 3.2mm; background: #10186b; opacity: .3; }
 .poster .p-card div { position: absolute; left: 0; top: 0; width: 63mm; height: 88mm; border-radius: 3.2mm; overflow: hidden; }
 `;
-/** Short lines in the margin to cut by, and a faint line between the cards. */
-function marks() {
+/** A line of exactly 100 millimetres with a tick every ten, to check that a page was printed at full size. Drawn in millimetres. */
+function ruler(x, y, ink = '#5d6692', label = '100 mm when printed at 100%') {
+  let d = `M${x} ${y}h100`;
+  for (let k = 0; k <= 10; k++) { const h = k % 5 ? 0.9 : 1.7; d += `M${x + k * 10} ${f(y - h)}v${h}`; }
+  return `<path d="${d}" stroke="${ink}" stroke-width=".2" fill="none"/><text x="${x + 102}" y="${y}" font-family="Fredoka" font-size="2.3" font-weight="500" fill="${ink}">${label}</text>`;
+}
+/** Short lines in the margin to cut by, a faint line between the cards, and the ruler at the foot. `rows` is how many rows of cards the sheet has. */
+function marks(rows = 3) {
   let d = '', hair = '';
   for (let k = 0; k <= 3; k++) {
     const x = 10.5 + k * 63, y = 16.5 + k * 88;
     d += `M${x} 10.500v4.500M${x} 282v4.500M4.5 ${y}h4.500M201 ${y}h4.5`;
-    if (k > 0 && k < 3) hair += `M${x} 16.500v264M10.5 ${y}h189`;
+    if (k > 0 && k < 3) hair += `M${x} 16.500v${rows * 88}`;
+    if (k > 0 && k < rows) hair += `M10.5 ${y}h189`;
   }
-  return `<svg class="marks" viewBox="0 0 210 297"><path d="${hair}" stroke="#d9ddec" stroke-width=".1" fill="none"/><path d="${d}" stroke="#5d6692" stroke-width=".18" fill="none"/></svg>`;
+  return `<svg class="marks" viewBox="0 0 210 297"><path d="${hair}" stroke="#d9ddec" stroke-width=".1" fill="none"/><path d="${d}" stroke="#5d6692" stroke-width=".18" fill="none"/>${ruler(34, 290.6)}</svg>`;
 }
-const sheet = (cards, tip) => `<div class="sheet"><div class="tip">${esc(tip)}</div><div class="grid">${cards.join('')}</div>${marks()}</div>`;
-const doc = (body) => `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${SHADE_DEFS}${body}</body></html>`;
+const sheet = (cards, tip, rows = 3) => `<div class="sheet"><div class="tip">${esc(tip)}</div><div class="grid">${cards.join('')}</div>${marks(rows)}</div>`;
+const doc = (body, title = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body>${SHADE_DEFS}${body}</body></html>`;
 const HOW = 'print at 100% (no “fit to page”) on thick white card, then cut along the marks';
 const FLIP = 'print on the other side of that sheet, turning the paper over on its long edge';
 /** A page of backs for a page of fronts. The rows are turned around, so each back lands behind its own front. */
-const backSheet = (days, sizes, tip) => {
+const backCells = (days, sizes) => {
   const cells = [];
   for (let i = 0; i < days.length; i += 3) {
     const row = days.slice(i, i + 3).map((n) => back(n, sizes[n]));
     while (row.length < 3) row.push('<div class="gap"></div>');
     cells.push(...row.reverse());
   }
-  return sheet(cells, tip);
+  return cells;
 };
+const backSheet = (days, sizes, tip) => sheet(backCells(days, sizes), tip);
+
+// ---------- pages for whoever prints, and whoever hands out the cards ----------
+// The proof sheet shows a blue, a pink and a purple card, a gold one and the last; behind them are backs of every kind.
+const PROOF_DAYS = [1, 2, 3, 4, 7, DAYS];
+/** One sheet to print before all the others: six of the cards and, where the bottom row would be, what to check. */
+function proofSheet(sizes) {
+  const who = `${mosque} · ${programme()}`;
+  const front = `<div class="proof"><div class="pr-in">
+    <h2>Proof sheet<span>Print this one first, on the card and with the settings you will use for all the others.</span></h2>
+    <ol>
+      <li><b>Size.</b> This line must measure exactly 100 mm:
+        <svg class="pr-rule" viewBox="0 0 150 5">${ruler(1, 3.9, '#1a2f9c', '100 mm')}</svg>
+        If it does not, the page was shrunk or enlarged. Print it again at 100% (“actual size”).</li>
+      <li><b>Both sides.</b> Hold the sheet up to the light. Each back should sit behind its own front, and the cut marks of the two sides should meet, to within a millimetre. If they are further out, ask for the second side to be shifted.</li>
+      <li><b>Colour and card.</b> Look at it in daylight. Are the blues and pinks bright enough? Is the card stiff enough? Can you write on it in pencil?</li>
+    </ol>
+    <p class="pr-ok"><i></i>All three are right: print the rest on the same card, with the same settings.</p>
+  </div></div>`;
+  const behind = `<div class="proof"><div class="pr-in">
+    <h2>Proof sheet, the back<span>Behind each card on the other side is its own back.</span></h2>
+    <p class="pr-lab">The order</p>
+    <p class="pr-set">${['A4', '<b>300 gsm uncoated white card</b>', 'colour', 'both sides, turned over on the long edge', '<b>100%</b> (“actual size”)', 'best quality'].map((t) => `<span>${t}</span>`).join(' · ')}</p>
+    <p class="pr-lab">This proof was printed</p>
+    <p class="pr-fill"><span>on</span><i></i><span>gsm card, at</span><i class="long"></i><span>on</span><i></i></p>
+    <p class="pr-lab">Then</p>
+    <p>The cards for everyone are in the file <code>${esc(fileName('print-by-day.pdf'))}</code>. One copy of it makes cards for nine children. The print order page has the rest.</p>
+  </div></div>`;
+  return sheet([...PROOF_DAYS.map((d) => card(CARDS[d - 1])), front], `${who} · proof sheet, front · ${HOW}`, 2)
+    + sheet([...backCells(PROOF_DAYS, sizes), behind], `${who} · proof sheet, back · ${FLIP}`, 2);
+}
+
+/** One page for the print shop: which file, which card, which settings, and how many of each page. */
+function order() {
+  const name = (what) => `<code>…-${what}.pdf</code>`;
+  const counts = [1, 2, 3, 4, 5, 6].map((k) => `<tr><td>${k === 1 ? 'up to 9' : `${(k - 1) * 9 + 1} to ${k * 9}`}</td><td>${k}</td><td>${k * DAYS}</td></tr>`).join('');
+  const others = [
+    ['collector-chart', '100 gsm paper', 'one side, 100%', 'one for each child'],
+    ['parent-letter', '100 gsm paper', 'one side, 100%', 'one for each child'],
+    ['card-box', '200 to 250 gsm uncoated card', 'one side, 100%', 'one for each child'],
+    ['certificate', '250 to 300 gsm uncoated card', 'one side, 100%', `one for each child, for day ${DAYS}`],
+    ['poster', 'A3 or larger', 'one side, enlarged to fit', 'one or two'],
+    ['lesson-guide', 'plain paper', 'both sides', 'one for each teacher'],
+    ['planner', 'plain paper', 'one side', 'one, for whoever hands out the cards'],
+    ['full-set', 'as for the cards', 'both sides, 100%', 'only for a single set or a sample'],
+  ].map(([what, paper, how, many]) => `<tr><td>${name(what)}</td><td>${paper}</td><td>${how}</td><td>${many}</td></tr>`).join('');
+  return `<div class="sheet order">
+    <h1>Print order</h1>
+    <p class="o-sub">${esc(mosque)} · ${esc(programme())} · for the print shop</p>
+    <p class="o-lead">Hand this page over with the files, or read it out at the counter. The cards need thick card, which self-service copiers usually cannot take, so have them printed at the counter.<br>Every file name starts with <code>${esc(fileName(''))}</code> Below, <code>…</code> stands for that.</p>
+
+    <h2><i>1</i>First, one proof sheet</h2>
+    <p>${name('proof-sheet')} · One sheet, on the same card and with the same settings as the cards. What to check is printed on it.</p>
+
+    <h2><i>2</i>The cards</h2>
+    <p>${name('print-by-day')} · 100 pages: for each day, a page of nine fronts and then a page of their nine backs. <b>One copy makes cards for nine children.</b></p>
+    <div class="o-two">
+      <ul class="o-ticks">
+        <li>A4, <b>300 gsm uncoated white card</b> (250 gsm will also do)</li>
+        <li><b>Colour, both sides</b>, turned over on the long edge</li>
+        <li><b>100%</b> (“actual size”): no “fit to page”, no “shrink to fit”</li>
+        <li><b>Best quality</b>, printed straight from the PDF</li>
+        <li>Copies <b>uncollated</b>: all of day 1, then all of day 2, and so on</li>
+      </ul>
+      <div>
+        <table class="o-count"><tr><th>Children</th><th>Copies</th><th>A4 sheets</th></tr>${counts}</table>
+        <p class="o-fill"><span>We need</span><i></i><span>copies.</span></p>
+      </div>
+    </div>
+
+    <h2><i>3</i>Cutting</h2>
+    <ul class="o-ticks">
+      <li><b>Guillotine along the short marks</b> in the margins: four cuts across and four down.</li>
+      <li><b>Keep the sheets in day order</b> while cutting. Each of the nine piles of cards then runs from day 1 to day ${DAYS}, with the cards for each morning together.</li>
+    </ul>
+    <p class="o-note">Every card has a white edge of 2.5 mm, so a cut that is a millimetre out will not show.</p>
+
+    <h2><i>4</i>The other pages</h2>
+    <table><tr><th>File</th><th>Paper</th><th>Print</th><th>How many</th></tr>${others}</table>
+
+    <h2 class="plain">Good to know</h2>
+    <ul class="o-know">
+      <li>The files are drawn as shapes and type, not as pictures, so they are sharp at any size. Nothing needs to be converted or resized.</li>
+      <li>The colours are bright screen colours (RGB). Print makes the blues a little softer. If the printer has a “vivid” or “presentation” setting for RGB colours, try it on the proof sheet.</li>
+      <li>Uncoated card can be written on in pencil and pen: the children write their name on the cards and tick the boxes on the backs. Coated or laminated card looks glossier, but cannot be written on.</li>
+    </ul>
+    <p class="o-foot">${esc(programme().toUpperCase())}</p>
+  </div>`;
+}
+
+/** One page with every day, for whoever hands out the cards: the card of the day, what its back teaches, and a box to tick. */
+function planner() {
+  const tone = { know: '#2a5fe8', learn: '#e0257e', say: '#e0257e', talk: '#7c44e0', review: '#7c44e0', finale: '#c47d0a' };
+  const row = (plain) => {
+    const c = worded(plain), { lesson, kind } = lessonOf(c.n);
+    const { c: taught } = lessonOf(c.n);
+    const what = kind === 'review' ? 'the big quiz' : kind === 'finale' ? 'the certificates' : labelOf(taught, kind);
+    return `<li${c.n % 7 === 0 ? ' class="week"' : ''} style="--ink:${tone[kind]}"><i class="box"></i><b class="n">${c.n}</b><u class="date"></u><span class="what"><b>${esc(c.title)}${c.tag ? `<s>${esc(c.tag)}</s>` : ''}</b><em><i></i>${esc(lesson.title)} · ${esc(what)}</em></span></li>`;
+  };
+  const half = Math.ceil(DAYS / 2);
+  const head = '<li class="head"><span class="h-box">Given</span><span class="h-n">Day</span><span class="h-date">Date</span><span>The card, and what its back teaches</span></li>';
+  const key = (kind, text) => `<span style="--ink:${tone[kind]}"><i></i>${text}</span>`;
+  return `<div class="sheet plan">
+    <h1>The ${DAYS} days at a glance</h1>
+    <p class="o-sub">${esc(mosque)} · ${esc(programme())} · for whoever hands out the cards</p>
+    <div class="p-key">
+      ${key('know', '<b>Did you know?</b> Read the back aloud together.')}
+      ${key('learn', '<b>Learn it or say it.</b> Say it together a few times.')}
+      ${key('talk', '<b>Talk about it.</b> Ask in pairs, and send the mission home.')}
+      <span><s>Gold</s>A gold card for a big day: celebrate it together.</span>
+    </div>
+    <div class="p-cols"><ol>${head}${CARDS.slice(0, half).map(row).join('')}</ol><ol>${head}${CARDS.slice(half).map(row).join('')}</ol></div>
+    <p class="p-note">The line after every seventh day marks the end of a week. Day ${DAYS - 1} has no new lesson: the big quiz is in the lesson guide. On day ${DAYS}, give out the certificates.</p>
+    <p class="o-foot">${esc(programme().toUpperCase())}</p>
+  </div>`;
+}
 
 /** Shrinks any line that is too long for its space, sizes the white pill and gold tag to their words, and fits each picture to its window. */
 async function fit(page) {
@@ -1420,15 +1618,60 @@ async function measure(browser) {
   return sizes;
 }
 
+/**
+ * Writes the print-by-day file with each card stored once and drawn nine times on its sheet, which makes it about six times smaller
+ * than when the browser lays out all nine. The browser makes two files, which are never saved: every front and back alone on a
+ * small page, and the hundred sheets with only their marks. pdf-lib then draws the cards onto the sheets.
+ * `tips(card)` gives the lines at the top of the front and of the back sheet; `to` is where to save.
+ */
+async function byDay(browser, sizes, tips, to, title) {
+  const { PDFDocument } = pdfLib;
+  const PT = 72 / 25.4, EDGE = 8; // The card sits 8 px in from the corner of its page: 6 pt, and whole pixels, so the browser does not nudge it.
+  const print = async (html) => {
+    const page = await browser.newPage();
+    await page.setContent(doc(html, title), { waitUntil: 'load' });
+    await fit(page);
+    const bytes = await page.pdf({ printBackground: true, preferCSSPageSize: true });
+    await page.close();
+    return bytes;
+  };
+  const alone = (inner) => `<div style="position:relative;width:67mm;height:92mm;break-after:page"><div style="position:absolute;left:${EDGE}px;top:${EDGE}px">${inner}</div></div>`;
+  const ones = await PDFDocument.load(await print(`<style>@page { size: 68mm 93mm; }</style>${CARDS.map((c) => alone(card(c))).join('')}${CARDS.map((c) => alone(back(c.n, sizes[c.n]))).join('')}`), { updateMetadata: false });
+  // The sheets are see-through, so that they can lie on top of the cards, as the marks do when the browser lays out a sheet.
+  const sheets = await PDFDocument.load(await print(`<style>html, body { background: transparent; }</style>${CARDS.map((c) => tips(c).map((tip) => sheet([], tip)).join('')).join('')}`), { updateMetadata: false });
+  if (ones.getPageCount() !== DAYS * 2 || sheets.getPageCount() !== DAYS * 2) throw new Error(`The pages for the print-by-day file came out wrong: ${ones.getPageCount()} cards and ${sheets.getPageCount()} sheets, where there should be ${DAYS * 2} of each.`);
+
+  const made = await PDFDocument.create();
+  // The browser rounds the size of a page up to whole dots and hangs what is on it from the top, so the card is measured from the top of the page as it is.
+  const top = ones.getPage(0).getHeight() - EDGE * 0.75, cut = { left: EDGE * 0.75, bottom: top - 88 * PT, right: EDGE * 0.75 + 63 * PT, top };
+  const faces = await made.embedPages(ones.getPages(), ones.getPages().map(() => cut));
+  const lines = await made.embedPages(sheets.getPages());
+  const W = 210 * PT, H = 297 * PT;
+  for (let d = 0; d < DAYS; d++) {
+    for (const side of [0, 1]) {
+      const page = made.addPage([W, H]);
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) page.drawPage(faces[side * DAYS + d], { x: (10.5 + col * 63) * PT, y: H - (16.5 + (row + 1) * 88) * PT });
+      page.drawPage(lines[d * 2 + side], { x: 0, y: 0 });
+    }
+  }
+  made.setTitle(title);
+  made.setCreator('Chromium');
+  made.setProducer(`${ones.getProducer() || 'Skia/PDF'}, with the pages laid out by pdf-lib`);
+  // No object streams: the plainest kind of PDF, which every printer's software reads.
+  fs.writeFileSync(to, await made.save({ useObjectStreams: false }));
+}
+
 /** Makes every file of one edition, into its own folder. `sizes` are the type sizes of the backs, see measure(). */
 async function make(browser, sizes) {
   const dir = path.join(__dirname, edition);
   fs.mkdirSync(dir, { recursive: true });
   const out = (name) => path.join(dir, name);
-  const file = (what) => `${slug}-${DAYS}-days-${edition}-${what}`;
+  const file = fileName;
   const pdf = async (html, name) => {
     const page = await browser.newPage();
-    await page.setContent(doc(html), { waitUntil: 'load' });
+    // The title is what a print shop's queue shows: whose cards these are, and which of the files.
+    const what = name.slice(file('').length).replace(/\.pdf$/, '').replace(/-/g, ' ');
+    await page.setContent(doc(html, `${mosque} · ${programme()} · ${what}`), { waitUntil: 'load' });
     await fit(page);
     await page.pdf({ path: out(name), width: '210mm', height: '297mm', printBackground: true, preferCSSPageSize: true });
     await page.close();
@@ -1447,17 +1690,21 @@ async function make(browser, sizes) {
   await pdf(setPages.join(''), file('full-set.pdf'));
 
   // For each day, nine of the same card and then nine of its back: print as many pairs of pages as there are children.
-  await pdf(CARDS.map((c) => {
-    const { lesson } = lessonOf(c.n);
-    return sheet(Array.from({ length: 9 }, () => card(c)), `${who} · Day ${c.n}: ${worded(c).title}, front · ${HOW}`)
-      + backSheet(Array(9).fill(c.n), sizes, `${who} · Day ${c.n}, back: ${lesson.title} · ${FLIP}`);
-  }).join(''), file('print-by-day.pdf'));
+  const tips = (c) => [`${who} · Day ${c.n}: ${worded(c).title}, front · ${HOW}`, `${who} · Day ${c.n}, back: ${lessonOf(c.n).lesson.title} · ${FLIP}`];
+  if (pdfLib) await byDay(browser, sizes, tips, out(file('print-by-day.pdf')), `${who} · print by day`);
+  else {
+    console.log('pdf-lib is not installed, so the print-by-day file is about six times larger than it could be. It prints the same.');
+    await pdf(CARDS.map((c) => sheet(Array.from({ length: 9 }, () => card(c)), tips(c)[0]) + backSheet(Array(9).fill(c.n), sizes, tips(c)[1])).join(''), file('print-by-day.pdf'));
+  }
 
   await pdf(chart(), file('collector-chart.pdf'));
   await pdf(certificate(), file('certificate.pdf'));
   await pdf(letter(), file('parent-letter.pdf'));
   await pdf(poster(), file('poster.pdf'));
   await pdf(box(), file('card-box.pdf'));
+  await pdf(proofSheet(sizes), file('proof-sheet.pdf'));
+  await pdf(order(), file('print-order.pdf'));
+  await pdf(planner(), file('planner.pdf'));
   await pdf(`<style>@page { margin: 13mm 12mm 12mm; }</style>${guide()}`, file('lesson-guide.pdf'));
 
   // Pictures: every front and back on its own.
@@ -1502,4 +1749,4 @@ async function main() {
 
 // Run as a program, this makes the files. Required from another script, it lends out its parts.
 if (require.main === module) main();
-else module.exports = { mosque, DAYS, PROGRAMME, EDITIONS, programme, setEdition: (key) => { edition = key; }, worded, CARDS, LESSONS, REVIEW, FINALE, QUIZ, KINDS, SKIES, GRAND, ART, lessonOf, labelOf, tierOf, card, back, chart, certificate, letter, poster, box, guide, css, doc, sheet, backSheet, fit, measure, draw, seeded, starPath, heartPath, sparklePath, face, P, C, E, R, L, T };
+else module.exports = { mosque, DAYS, PROGRAMME, EDITIONS, programme, setEdition: (key) => { edition = key; }, worded, CARDS, LESSONS, REVIEW, FINALE, QUIZ, KINDS, SKIES, GRAND, ART, lessonOf, labelOf, tierOf, card, back, chart, certificate, letter, poster, box, guide, proofSheet, order, planner, fileName, ruler, css, doc, sheet, backSheet, fit, measure, draw, seeded, starPath, heartPath, sparklePath, face, P, C, E, R, L, T };

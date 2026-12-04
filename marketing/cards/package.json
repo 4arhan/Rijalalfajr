@@ -1,0 +1,8 @@
+{
+  "name": "fajr-cards",
+  "private": true,
+  "description": "What make.cjs uses besides Playwright. pdf-lib is optional: with it, the print-by-day file stores each card once.",
+  "dependencies": {
+    "pdf-lib": "1.17.1"
+  }
+}
