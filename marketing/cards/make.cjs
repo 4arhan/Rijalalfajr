@@ -717,6 +717,8 @@ const cloud = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d
 const tierOf = (c) => (c.n === DAYS ? 3 : !c.tag ? 0 : c.n % 10 === 0 || c.n * 2 === DAYS ? 2 : 1);
 
 /** One card, 63 by 88 millimetres, as an SVG picture. */
+// The mosque's own logo, if there is a picture of it next to this file (<mosque>-logo.png): it goes on a white tile at the top of every card front, in place of the name.
+const LOGO = (() => { const f = path.join(__dirname, `${slug}-logo.png`); return fs.existsSync(f) ? `data:image/png;base64,${fs.readFileSync(f).toString('base64')}` : ''; })();
 function card(plain) {
   const c = worded(plain), n = c.n;
   const grand = n === DAYS, tier = tierOf(c), special = tier > 0;
@@ -812,10 +814,12 @@ function card(plain) {
   </g>
   ${frame}
 
-  <text class="fit" data-max="36" x="6.6" y="9.9" font-size="2.65" font-weight="600" letter-spacing=".2" fill="${W}">${esc(mosque.toUpperCase())}</text>
-  ${special
+  ${LOGO
+    ? `<rect x="5.4" y="4.6" width="17.4" height="9.7" rx="2" fill="#fff"/><image href="${LOGO}" x="6.4" y="5.4" width="15.4" height="8.1" preserveAspectRatio="xMidYMid meet"/>`
+    : `<text class="fit" data-max="36" x="6.6" y="9.9" font-size="2.65" font-weight="600" letter-spacing=".2" fill="${W}">${esc(mosque.toUpperCase())}</text>`}
+  <g${LOGO ? ' transform="translate(0 3.7)"' : ''}>${special
     ? `<g class="tag"><rect x="6.5" y="11.7" width="20" height="4" rx="2" fill="url(#gold${id})" stroke="#b47609" stroke-width=".16"/><path d="${starPath(8.9, 13.7, 1.15, 0.52)}" fill="${sky.ink}"/><text x="10.7" y="14.75" font-size="2.15" font-weight="700" letter-spacing=".14" fill="${sky.ink}">${esc(c.tag.toUpperCase())}</text></g>`
-    : `<text x="6.6" y="13.9" font-size="2.1" font-weight="600" letter-spacing=".24" fill="${W}">${DAYS} DAYS OF FAJR</text>`}
+    : LOGO ? '' : `<text x="6.6" y="13.9" font-size="2.1" font-weight="600" letter-spacing=".24" fill="${W}">${DAYS} DAYS OF FAJR</text>`}</g>
 
   ${badge}
   <text x="${bx}" y="8.3" font-size="1.9" font-weight="700" letter-spacing=".22" text-anchor="middle" fill="${sky.ink}">DAY</text>
