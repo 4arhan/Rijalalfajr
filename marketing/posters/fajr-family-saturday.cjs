@@ -21,9 +21,9 @@ const WORDS = {
   points: [
     ['star', 'An inspiring talk made for kids', 'Short, lively and easy to follow.'],
     ['users', 'Interactive kids session', 'Games, questions and fun together.'],
-    ['coffee', 'Refreshments', 'Something to eat and drink for everyone.'],
+    ['coffee', 'Refreshments for the kids', 'Something to eat and drink for the children.'],
   ],
-  programme: ['Pray Fajr together at 5:00 AM', 'The story of Luqman, made for kids', 'Games, questions and fun', 'Refreshments for everyone'],
+  programme: ['Pray Fajr together at 5:00 AM', 'The story of Luqman, made for kids', 'Games, questions and fun', 'Refreshments for the kids'],
   family: ['Bring the whole family', 'Your wife, your sons and your daughters.'],
   speakerLabel: 'Guest speaker', speaker: '', speakerMore: 'An inspiring talk made for kids',
   welcome: 'Boys and girls, brothers and sisters: everyone welcome',
