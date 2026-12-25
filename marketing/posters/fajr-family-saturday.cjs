@@ -159,7 +159,7 @@ function green() {
   const DARK = '#0e3a23', DEEP = '#12512f', GREEN = '#17703f', GOLD = '#d9b84f', SUN = '#ecd27a', INK = '#16301f';
   const css = `
 body { color: ${INK}; }
-.poster { position: relative; width: 1080px; height: 1350px; overflow: hidden; background: linear-gradient(180deg, #f9f8f0 0%, #f3f6ec 52%, #e4eedd 100%); }
+.poster { position: relative; width: 1080px; height: 1350px; overflow: hidden; background: radial-gradient(620px 560px at 800px 470px, #d9ead8 0%, rgba(217, 234, 216, 0) 100%), radial-gradient(520px 420px at 0 1010px, rgba(244, 226, 150, .42) 0%, rgba(244, 226, 150, 0) 100%), radial-gradient(700px 420px at 1080px 1180px, rgba(206, 228, 205, .9) 0%, rgba(206, 228, 205, 0) 100%), linear-gradient(180deg, #fafbf6 0%, #f6f8f1 60%, #eef4e9 100%); }
 .poster > * { position: absolute; }
 svg.bg { inset: 0; }
 .logo { left: 56px; top: 38px; }
@@ -173,16 +173,15 @@ h1 span { display: block; width: max-content; }
 h1 span:last-child { margin-left: -12px; padding: 0 22px 8px 12px; border-radius: 20px; background: linear-gradient(180deg, rgba(236, 210, 122, 0) 48%, ${SUN} 48%, #e6c960 100%); }
 .sub { left: 56px; top: 612px; font-size: 30px; font-weight: 600; color: ${GREEN}; }
 .list { left: 56px; top: 664px; width: 500px; z-index: 2; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.list li { display: flex; align-items: center; gap: 16px; height: 62px; padding: 0 16px 0 13px; border-radius: 16px; background: #fff; border: 1.5px solid #e2ead9; box-shadow: 0 4px 12px rgba(18, 81, 47, .07); font-size: 25px; font-weight: 700; color: ${INK}; white-space: nowrap; }
+.list li { display: flex; align-items: center; gap: 16px; height: 62px; padding: 0 16px 0 13px; border-radius: 16px; background: #fff; border: 1.5px solid #e4ecdf; box-shadow: 0 6px 16px rgba(18, 81, 47, .08); font-size: 25px; font-weight: 700; color: ${INK}; white-space: nowrap; }
 .list li b { flex: none; width: 38px; height: 38px; border-radius: 11px; background: ${GREEN}; color: #fff; font-size: 17px; font-weight: 800; line-height: 38px; text-align: center; }
 .wel { left: 56px; top: 960px; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px 0 16px; border-radius: 23px; border: 2px solid ${GREEN}; background: rgba(255, 255, 255, .7); font-size: 20.5px; font-weight: 700; color: ${DARK}; white-space: nowrap; }
 .arch { left: 612px; top: 258px; width: 404px; height: 512px; }
 .arch i { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); border-radius: 999px 999px 0 0; }
-.arch .o1 { width: 452px; height: 486px; border: 2px solid rgba(23, 112, 63, .32); border-bottom: 0; }
-.arch .o2 { width: 498px; height: 514px; border: 2px solid rgba(23, 112, 63, .16); border-bottom: 0; }
-.arch .halo { width: 560px; height: 560px; bottom: -20px !important; border-radius: 50% !important; background: radial-gradient(closest-side, rgba(180, 216, 176, .75), rgba(180, 216, 176, 0)); }
-.arch .gold { width: 404px; height: 446px; background: linear-gradient(180deg, #f3dc86 0%, #e4c458 100%); box-shadow: inset 0 0 0 5px rgba(255, 255, 255, .45); overflow: hidden; }
-.arch .gold .rays { position: absolute; left: 50%; top: 206px; transform: translate(-50%, -50%); }
+.arch .o1 { width: 452px; height: 486px; border: 2px solid rgba(23, 112, 63, .26); border-bottom: 0; }
+.arch .o2 { width: 498px; height: 514px; border: 2px solid rgba(23, 112, 63, .13); border-bottom: 0; }
+.arch .halo { width: 600px; height: 600px; bottom: -40px !important; border-radius: 50% !important; background: radial-gradient(closest-side, rgba(196, 226, 194, .8), rgba(196, 226, 194, 0)); }
+.arch .gold { width: 404px; height: 446px; background: linear-gradient(180deg, #f2dc8a 0%, #e9cb63 100%); }
 .arch img { position: absolute; left: 0; bottom: 0; width: 404px; clip-path: inset(0 1.4% 0 .6%); }
 .card { left: 596px; top: 770px; width: 436px; z-index: 2; padding: 18px 18px 22px; border-radius: 22px; background: #fff; box-shadow: 0 14px 34px rgba(18, 81, 47, .16); text-align: center; }
 .card small { display: block; font-size: 14px; font-weight: 800; letter-spacing: 5.5px; text-transform: uppercase; color: ${GREEN}; }
@@ -212,9 +211,8 @@ h1 span:last-child { margin-left: -12px; padding: 0 22px 8px 12px; border-radius
   return page(css, `
 <div class="poster">
   <svg class="bg" viewBox="0 0 1080 1350" width="1080" height="1350">
-    <defs><pattern id="tile" width="92" height="92" patternUnits="userSpaceOnUse"><g fill="none" stroke="${GREEN}" stroke-width="1.4"><rect x="20" y="20" width="52" height="52"/><rect x="20" y="20" width="52" height="52" transform="rotate(45 46 46)"/><circle cx="46" cy="46" r="10"/><path d="M0 46h9M83 46h9M46 0v9M46 83v9"/></g></pattern>
-    <radialGradient id="fade" cx=".82" cy=".3" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".65" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="m"><rect width="1080" height="1350" fill="url(#fade)"/></mask></defs>
-    <rect width="1080" height="1350" fill="url(#tile)" mask="url(#m)"/>
+    <defs><pattern id="comb" width="102" height="58.9" patternUnits="userSpaceOnUse"><path d="M0 29.45L17 0H51L68 29.45L51 58.9H17ZM68 29.45H102" fill="none" stroke="#fff" stroke-width="1.6"/></pattern></defs>
+    <rect width="1080" height="1350" fill="url(#comb)" opacity=".8"/>
     ${sparkle(512, 262, 2.3, GOLD)}${sparkle(548, 302, .9, GREEN)}${sparkle(1034, 566, 1.3, GOLD, .9)}${star8(1016, 268, 1.25, GOLD)}${star8(604, 372, .7, GREEN)}${star8(1038, 318, .5, GREEN)}${star8(578, 628, .55, GOLD, .9)}
   </svg>
   <div class="logo">${LOGO}</div>
@@ -225,7 +223,7 @@ h1 span:last-child { margin-left: -12px; padding: 0 22px 8px 12px; border-radius
   <p class="sub">${esc(WORDS.lead)}</p>
   <ol class="list">${WORDS.programme.map((t, i) => `<li><b>0${i + 1}</b>${esc(t)}</li>`).join('')}</ol>
   <div class="wel">${icon('users', 24, GREEN, 2.3)}${esc(WORDS.welcome.replace(': everyone welcome', ' welcome'))}</div>
-  <div class="arch"><i class="halo"></i><i class="o2"></i><i class="o1"></i><i class="gold">${rays(760, '#fff', 0.3)}</i><img src="${PHOTO}" alt=""></div>
+  <div class="arch"><i class="halo"></i><i class="o2"></i><i class="o1"></i><i class="gold"></i><img src="${PHOTO}" alt=""></div>
   <div class="card"><small>${esc(WORDS.speakerLabel)}</small>${WORDS.speaker ? `<strong>${esc(WORDS.speaker)}</strong>` : ''}<div class="chip">${icon('book', 22, SUN, 2.3)}${esc(WORDS.story[0])}</div><p>${esc(WORDS.speakerMore)}</p></div>
   <div class="strip">
     <div><b>${icon('users', 26, GREEN, 2.2)}</b><p><strong>${esc(WORDS.family[0])}</strong><span>${esc(WORDS.family[1])}</span></p></div>
