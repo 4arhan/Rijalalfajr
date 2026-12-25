@@ -47,6 +47,11 @@ function skyline(width) {
   return `<svg class="sky" viewBox="0 0 420 190" width="${width}" height="${width * 190 / 420}"><path d="${d}" fill="#fff"/></svg>`;
 }
 
+/** Rays of light, as behind the gold cards. */
+const rays = (size) => `<svg class="rays" viewBox="-100 -100 200 200" width="${size}" height="${size}">${Array.from({ length: 16 }, (_, i) => `<path transform="rotate(${i * 22.5})" d="M0 0L-9 -100L9 -100Z" fill="#fff" opacity=".13"/>`).join('')}</svg>`;
+/** A gold sticker with a zigzag edge: the time, where nobody can miss it. */
+const badge = (size, top, big) => `<svg class="badge" viewBox="-100 -100 200 200" width="${size}" height="${size}"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe98a"/><stop offset="1" stop-color="${GOLD}"/></linearGradient></defs><path d="${Array.from({ length: 36 }, (_, i) => { const r = i % 2 ? 84 : 98, a = i * Math.PI / 18; return `${i ? 'L' : 'M'}${(r * Math.sin(a)).toFixed(1)} ${(-r * Math.cos(a)).toFixed(1)}`; }).join('')}Z" fill="url(#bg)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle r="70" fill="none" stroke="${NAVY}" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round"/><text y="-22" text-anchor="middle" font-family="Manrope" font-weight="800" font-size="21" letter-spacing="4" fill="${NAVY}">${esc(top)}</text><text y="18" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="38" fill="${NAVY}">${esc(big)}</text><text y="44" text-anchor="middle" font-family="Manrope" font-weight="800" font-size="17" letter-spacing="3" fill="${ROSE}">SATURDAY</text></svg>`;
+
 const css = `
 @font-face { font-family: Manrope; src: url(data:font/woff2;base64,${data('fonts/manrope-latin-wght-normal.woff2')}) format('woff2'); font-weight: 200 800; }
 @font-face { font-family: Fredoka; src: url(data:font/woff2;base64,${data('../cards/fonts/fredoka-latin-700.woff2')}) format('woff2'); font-weight: 700; }
@@ -55,7 +60,12 @@ const css = `
 html, body { width: 1080px; height: 1350px; font-family: Manrope, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
 .poster { position: relative; width: 1080px; height: 1350px; padding: 44px 56px 0; overflow: hidden; background: linear-gradient(168deg, #1c3bc9 0%, ${BLUE} 30%, #7c44e0 60%, ${PINK} 92%); }
 .poster > svg.bg { position: absolute; inset: 0; }
-.poster > .sky { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); opacity: .16; }
+.poster > .sky { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); opacity: .3; }
+.poster > .glow { position: absolute; left: -100px; right: -100px; bottom: -260px; height: 640px; background: radial-gradient(closest-side, rgba(255, 211, 77, .75), rgba(255, 150, 120, .35) 55%, rgba(255, 150, 120, 0)); }
+.badge { position: absolute !important; right: 34px; top: 168px; transform: rotate(9deg); filter: drop-shadow(0 8px 0 rgba(15, 22, 100, .35)); }
+.who { position: relative; }
+.who .rays { position: absolute; left: 50%; top: 190px; transform: translate(-50%, -50%); }
+.who .ph, .who .name { position: relative; }
 .poster > * { position: relative; }
 .ic { flex: none; display: block; }
 .top { display: flex; justify-content: space-between; align-items: center; }
@@ -65,25 +75,25 @@ html, body { width: 1080px; height: 1350px; font-family: Manrope, sans-serif; co
 .top .k b { display: block; margin-top: 2px; font-family: Fredoka; font-size: 32px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #fff; }
 .lead { margin-top: 22px; display: flex; align-items: center; gap: 16px; font-size: 21px; font-weight: 800; letter-spacing: 4.5px; text-transform: uppercase; }
 .lead i { width: 44px; height: 4px; border-radius: 2px; background: ${SUN}; }
-h1 { margin-top: 2px; font-family: Fredoka; font-weight: 700; font-size: 116px; line-height: 1.0; letter-spacing: -1px; text-shadow: 0 6px 0 rgba(20, 30, 120, .35); }
+h1 { margin-top: 2px; font-family: Fredoka; font-weight: 700; font-size: 114px; line-height: 1.04; letter-spacing: -1px; -webkit-text-stroke: 14px ${NAVY}; paint-order: stroke fill; filter: drop-shadow(0 7px 0 rgba(15, 22, 100, .55)); }
 h1 span { display: block; color: ${SUN}; }
-.sub { margin-top: 16px; width: 640px; font-size: 29px; font-weight: 700; line-height: 1.3; }
-.mid { margin-top: 18px; display: flex; gap: 28px; align-items: flex-end; }
+.sub { margin-top: 18px; width: 640px; font-size: 29px; font-weight: 700; line-height: 1.3; }
+.mid { margin-top: 24px; display: flex; gap: 28px; align-items: flex-end; }
 .left { flex: 1; }
 .lab { font-size: 19px; font-weight: 800; letter-spacing: 4.5px; text-transform: uppercase; color: ${SUN}; }
 .left ul { list-style: none; margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
-.left li { display: flex; align-items: center; gap: 18px; padding: 15px 22px 15px 16px; border-radius: 26px; background: #fff; color: ${NAVY}; box-shadow: 0 8px 22px rgba(10, 20, 90, .22); }
+.left li { display: flex; align-items: center; gap: 18px; padding: 15px 22px 15px 16px; border-radius: 26px; background: #fff; color: ${NAVY}; box-shadow: 0 7px 0 rgba(15, 22, 100, .28); }
 .left li b { flex: none; width: 60px; height: 60px; border-radius: 50%; background: ${BLUE}; display: flex; align-items: center; justify-content: center; }
 .left li:nth-child(even) b { background: ${ROSE}; }
 .left li strong { display: block; font-family: Fredoka; font-weight: 600; font-size: 31px; line-height: 1.12; }
 .left li span { display: block; margin-top: 2px; font-size: 21px; font-weight: 600; line-height: 1.25; color: #3a468f; }
 .who { flex: none; width: 344px; }
-.who .ph { height: 404px; border-radius: 172px 172px 0 0; border: 7px solid #fff; border-bottom: 0; background: url(data:image/jpeg;base64,${data(WORDS.photo)}) center top / cover; box-shadow: 0 0 0 5px ${SUN}; }
+.who .ph { height: 426px; border-radius: 172px 172px 0 0; border: 7px solid #fff; border-bottom: 0; background: url(data:image/jpeg;base64,${data(WORDS.photo)}) center top / cover; box-shadow: 0 0 0 5px ${SUN}; }
 .who .name { position: relative; padding: 14px 10px 16px; border-radius: 0 0 26px 26px; background: ${NAVY}; box-shadow: 0 0 0 5px ${SUN}; text-align: center; }
 .who .name small { display: block; font-size: 17px; font-weight: 800; letter-spacing: 4.5px; text-transform: uppercase; color: ${SUN}; }
 .who .name strong { display: block; margin-top: 2px; font-family: Fredoka; font-weight: 600; font-size: 34px; line-height: 1.1; }
-.wel { margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 14px; height: 62px; border-radius: 31px; background: rgba(255, 255, 255, .2); border: 3px solid #fff; font-size: 26px; font-weight: 800; }
-.bar { position: absolute; left: 56px; right: 56px; bottom: 44px; height: 150px; display: flex; border-radius: 34px; overflow: hidden; background: #fff; color: ${NAVY}; box-shadow: 0 12px 30px rgba(60, 10, 70, .3); }
+.wel { margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 14px; height: 62px; border-radius: 31px; background: rgba(255, 255, 255, .2); border: 3px solid #fff; font-size: 26px; font-weight: 800; }
+.bar { position: absolute; left: 56px; right: 56px; bottom: 44px; height: 150px; display: flex; border-radius: 34px; overflow: hidden; background: #fff; color: ${NAVY}; box-shadow: 0 8px 0 rgba(90, 10, 80, .3), 0 0 0 5px rgba(255, 255, 255, .35); }
 .bar .date { flex: none; width: 400px; display: flex; align-items: center; gap: 18px; padding: 0 30px; background: linear-gradient(135deg, ${SUN}, ${GOLD}); }
 .bar .date b { font-family: Fredoka; font-weight: 700; font-size: 104px; line-height: 1; letter-spacing: -2px; }
 .bar .date strong { display: block; font-family: Fredoka; font-weight: 600; font-size: 40px; line-height: 1.05; }
@@ -97,14 +107,15 @@ h1 span { display: block; color: ${SUN}; }
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(WORDS.mosque)} · ${esc(WORDS.title.join(' '))}</title><style>${css}</style></head><body>
 <div class="poster">
   <svg class="bg" viewBox="0 0 1080 1350" width="1080" height="1350"><circle cx="930" cy="330" r="330" fill="#fff" opacity=".06"/><circle cx="930" cy="330" r="220" fill="#fff" opacity=".06"/>${[[600, 150, 2.2], [710, 250, 1.2, .8], [1010, 190, 1.6], [520, 60, 1, .7], [985, 610, 1.4, .8], [60, 640, 1.2, .7], [680, 420, 1.1, .7], [1030, 1090, 1.3, .8], [40, 1100, 1, .7]].map((s) => sparkle(...s)).join('')}</svg>
-  ${skyline(900)}
+  <div class="glow"></div>${skyline(1040)}
   <div class="top"><div class="logo"><img src="data:image/png;base64,${data(`${slug}-logo.png`)}" alt="${esc(WORDS.mosque)}"></div><div class="k">${esc(WORDS.kicker)}<b>${esc(WORDS.kickerMore)}</b></div></div>
+  ${badge(224, 'FAJR', '5:00 AM')}
   <div class="lead"><i></i>${esc(WORDS.lead)}</div>
   <h1>${esc(WORDS.title[0])}<span>${esc(WORDS.title[1])}</span></h1>
   <p class="sub">${esc(WORDS.sub)}</p>
   <div class="mid">
     <div class="left"><div class="lab">${esc(WORDS.findOut)}</div><ul>${WORDS.points.map(([ic, name, text]) => `<li><b>${icon(ic, 34, '#fff')}</b><div><strong>${esc(name)}</strong><span>${esc(text)}</span></div></li>`).join('')}</ul></div>
-    <div class="who"><div class="ph"></div><div class="name"><small>${esc(WORDS.speakerLabel)}</small>${WORDS.speaker ? `<strong>${esc(WORDS.speaker)}</strong>` : ''}</div></div>
+    <div class="who">${rays(620)}<div class="ph"></div><div class="name"><small>${esc(WORDS.speakerLabel)}</small>${WORDS.speaker ? `<strong>${esc(WORDS.speaker)}</strong>` : ''}</div></div>
   </div>
   <div class="wel">${icon('users', 32, '#fff', 2.4)}${esc(WORDS.welcome)}</div>
   <div class="bar">
